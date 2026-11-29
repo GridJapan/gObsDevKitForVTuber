@@ -31,7 +31,8 @@ VTuber 配信のための **OBS 開発キット**です。**完成品を配る�
 | [docs/トラブル事例.md](docs/トラブル事例.md) | 実際に起きたこと、原因、直し方 |
 | [docs/OBSに背景を出す.md](docs/OBSに背景を出す.md) | 背景（HTML）を OBS に出すスクリプトの使い方 |
 | [docs/アプリの音をOBSへ.md](docs/アプリの音をOBSへ.md) | 特定のアプリの音だけを OBS に渡す道具（Mac） |
-| [歌っちゃ王/README.md](歌っちゃ王/README.md) | 歌っちゃ王（YouTube のカラオケ音源）対応（書き進めている） |
+| [歌っちゃ王/README.md](歌っちゃ王/README.md) | 歌っちゃ王（YouTube のカラオケ音源）対応。権利者・商標の確認結果・採用した素材（約 14 秒の 1 つ）・引用した曲の YouTube リンク |
+| [歌っちゃ王/利用条件.md](歌っちゃ王/利用条件.md) | 歌っちゃ王の利用規約 13 条＋附則を、条ごとに要約 |
 | [JOYSOUND/README.md](JOYSOUND/README.md) | JOYSOUND 対応（後日） |
 
 ## 部品
