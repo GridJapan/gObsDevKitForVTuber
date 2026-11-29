@@ -1,0 +1,173 @@
+<!doctype html>
+<!--
+  オーロラの星月夜の背景（OBS ブラウザソース 1920x1080 用。画像素材なし・Canvas だけで描く）
+  重ね順: 夜空 → 星 → オーロラ → 月 → 流れ星 → 丘と木のシルエット → 蛍
+  中央の下側は部長（avatar_bucho）を重ねるので、あえて何も置いていない
+  URL パラメータ: ?aurora=0 でオーロラなし、?meteor=0 で流れ星なし、?fireflies=0 で蛍なし
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Starry Night BG</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  canvas { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const W = 1920, H = 1080;
+const q = new URLSearchParams(location.search);
+const ON = k => q.get(k) !== "0";
+const g = document.getElementById("c").getContext("2d");
+const mk = () => { const o = document.createElement("canvas"); o.width = W; o.height = H; return [o, o.getContext("2d")]; };
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// ---- 固定の層（一度だけ描く）----
+// 夜空: 上が濃い藍、地平線に向けて紫からほのかな桃色へ
+const [sky, sk] = mk();
+{
+  const grd = sk.createLinearGradient(0, 0, 0, H);
+  grd.addColorStop(0, "#050a24"); grd.addColorStop(0.45, "#141446");
+  grd.addColorStop(0.75, "#3b2a68"); grd.addColorStop(1, "#7a4a78");
+  sk.fillStyle = grd; sk.fillRect(0, 0, W, H);
+}
+
+// 丘と木のシルエット（奥ほど薄く青い）
+const [land, ln] = mk();
+{
+  const layers = [
+    { base: 800, amp: 60, f: 0.0035, col: "#2a2a5c", seed: 1.3, trees: 0 },
+    { base: 880, amp: 70, f: 0.0028, col: "#1b1b45", seed: 4.1, trees: 0.5 },
+    { base: 970, amp: 55, f: 0.0042, col: "#0c0c26", seed: 7.7, trees: 1 },
+  ];
+  for (const L of layers) {
+    const y = x => L.base + Math.sin(x * L.f + L.seed) * L.amp + Math.sin(x * L.f * 2.3 + L.seed * 2) * L.amp * 0.35;
+    ln.fillStyle = L.col; ln.beginPath(); ln.moveTo(0, H);
+    for (let x = 0; x <= W; x += 8) ln.lineTo(x, y(x));
+    ln.lineTo(W, H); ln.closePath(); ln.fill();
+    if (L.trees) {  // 針葉樹は左右の端に寄せる（中央は部長のために空ける）
+      for (let x = 0; x < W; x += rnd(22, 46)) {
+        if (x > 520 && x < 1400) continue;
+        const h = rnd(60, 150) * (0.7 + L.trees * 0.5), w = h * 0.34, by = y(x) + 6;
+        ln.beginPath(); ln.moveTo(x, by - h);
+        for (let k = 1; k <= 4; k++) { const yy = by - h + (h * k) / 4; ln.lineTo(x + w * (k / 4) + 6, yy); ln.lineTo(x + w * (k / 4) * 0.5, yy - 4); }
+        ln.lineTo(x + 4, by); ln.lineTo(x - 4, by);
+        for (let k = 4; k >= 1; k--) { const yy = by - h + (h * k) / 4; ln.lineTo(x - w * (k / 4) * 0.5, yy - 4); ln.lineTo(x - w * (k / 4) - 6, yy); }
+        ln.closePath(); ln.fill();
+      }
+    }
+  }
+}
+
+// 月（右上）: ぼんやりした光の輪 + 本体 + クレーター
+const [moon, mn] = mk();
+{
+  const mx = 1540, my = 230, mr = 105;
+  for (const [rad, a] of [[420, 0.10], [260, 0.16], [170, 0.25]]) {
+    const grd = mn.createRadialGradient(mx, my, mr * 0.6, mx, my, rad);
+    grd.addColorStop(0, `rgba(255,244,205,${a})`); grd.addColorStop(1, "rgba(255,244,205,0)");
+    mn.fillStyle = grd; mn.fillRect(mx - rad, my - rad, rad * 2, rad * 2);
+  }
+  const body = mn.createRadialGradient(mx - 30, my - 30, 10, mx, my, mr);
+  body.addColorStop(0, "#fffbe8"); body.addColorStop(1, "#f0dca0");
+  mn.fillStyle = body; mn.beginPath(); mn.arc(mx, my, mr, 0, 7); mn.fill();
+  mn.fillStyle = "rgba(190,160,90,0.28)";
+  for (const [dx, dy, r] of [[-35, -20, 24], [28, 18, 30], [-8, 48, 14], [45, -42, 12], [-52, 30, 10]]) {
+    mn.beginPath(); mn.arc(mx + dx, my + dy, r, 0, 7); mn.fill();
+  }
+}
+
+// ---- 動く層 ----
+const stars = Array.from({ length: 340 }, () => ({
+  x: rnd(0, W), y: Math.pow(Math.random(), 1.6) * 760, r: rnd(0.4, 1.8), ph: rnd(0, 7), sp: rnd(0.6, 2.4),
+  col: ["255,255,255", "190,210,255", "255,225,200"][Math.floor(Math.random() * 3)]
+}));
+const flies = Array.from({ length: 34 }, () => newFly());
+function newFly() {
+  const left = Math.random() < 0.5;
+  return { x: left ? rnd(0, 560) : rnd(1360, 1920), y: rnd(780, 1040), ph: rnd(0, 7), sp: rnd(0.3, 0.9), r: rnd(1.4, 2.8) };
+}
+const meteors = []; let nextMeteor = 2500;
+
+function drawAurora(t) {
+  g.globalCompositeOperation = "screen";
+  const bands = [
+    { y: 250, hue: 150, a: 0.30, ph: 0 }, { y: 320, hue: 175, a: 0.22, ph: 2 }, { y: 200, hue: 290, a: 0.16, ph: 4 },
+  ];
+  for (const b of bands) {
+    // 縦に伸びるカーテン状の筋を横に並べ、波打たせる
+    for (let x = -20; x < W + 20; x += 14) {
+      const wave = Math.sin(x * 0.004 + t / 4200 + b.ph) * 70 + Math.sin(x * 0.011 - t / 2600 + b.ph) * 28;
+      const top = b.y + wave, hgt = 150 + Math.sin(x * 0.007 + t / 3100 + b.ph) * 60;
+      const lum = 0.55 + 0.45 * Math.sin(x * 0.02 + t / 1700 + b.ph);
+      const grd = g.createLinearGradient(0, top, 0, top + hgt);
+      grd.addColorStop(0, `hsla(${b.hue},90%,65%,0)`);
+      grd.addColorStop(0.25, `hsla(${b.hue},90%,65%,${b.a * lum})`);
+      grd.addColorStop(1, `hsla(${b.hue + 30},90%,60%,0)`);
+      g.fillStyle = grd; g.fillRect(x, top, 14, hgt);  // 隣と重ねない（重なると screen で縦すじが出る）
+    }
+  }
+  g.globalCompositeOperation = "source-over";
+}
+
+let last = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (t - last < 30) return;  // 約30fps
+  last = t;
+
+  g.drawImage(sky, 0, 0);
+
+  for (const s of stars) {  // またたく星
+    const a = 0.35 + 0.65 * Math.abs(Math.sin(t / 1000 * s.sp + s.ph));
+    g.fillStyle = `rgba(${s.col},${a})`;
+    g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill();
+    if (s.r > 1.4) {  // 大きい星は十字の光条つき
+      g.strokeStyle = `rgba(${s.col},${a * 0.5})`; g.lineWidth = 0.8;
+      g.beginPath(); g.moveTo(s.x - 5, s.y); g.lineTo(s.x + 5, s.y); g.moveTo(s.x, s.y - 5); g.lineTo(s.x, s.y + 5); g.stroke();
+    }
+  }
+
+  if (ON("aurora")) drawAurora(t);
+  g.drawImage(moon, 0, 0);
+
+  if (ON("meteor")) {
+    if (t > nextMeteor) {
+      meteors.push({ x: rnd(300, 1500), y: rnd(20, 260), vx: rnd(-16, -11), vy: rnd(6, 9), life: 1 });
+      nextMeteor = t + rnd(3500, 9000);
+    }
+    g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      m.x += m.vx; m.y += m.vy; m.life -= 0.022;
+      if (m.life <= 0) { meteors.splice(i, 1); continue; }
+      const grd = g.createLinearGradient(m.x, m.y, m.x - m.vx * 9, m.y - m.vy * 9);
+      grd.addColorStop(0, `rgba(255,255,255,${m.life})`); grd.addColorStop(1, "rgba(160,200,255,0)");
+      g.strokeStyle = grd; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(m.x - m.vx * 9, m.y - m.vy * 9); g.stroke();
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+
+  g.drawImage(land, 0, 0);
+
+  if (ON("fireflies")) {  // 蛍（丘の左右で、ふわふわ光る）
+    g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < flies.length; i++) {
+      const f = flies[i];
+      f.x += Math.sin(t / 1300 + f.ph) * 0.5; f.y += Math.cos(t / 1700 + f.ph) * 0.35 - f.sp * 0.12;
+      if (f.y < 700) { flies[i] = newFly(); continue; }
+      const a = Math.max(0, Math.sin(t / 700 + f.ph)) ** 2;
+      const grd = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 6);
+      grd.addColorStop(0, `rgba(220,255,140,${a})`); grd.addColorStop(1, "rgba(220,255,140,0)");
+      g.fillStyle = grd; g.fillRect(f.x - f.r * 6, f.y - f.r * 6, f.r * 12, f.r * 12);
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
