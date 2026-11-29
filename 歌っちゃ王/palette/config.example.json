@@ -1,0 +1,15 @@
+{
+  "obsUrl": "ws://127.0.0.1:4455",
+  "obsPassword": "",
+  "obsPasswordFile": "~/.config/obs-studio-mcp/credentials.json",
+  "scene": "ルーム_歌っちゃ王練習部屋",
+  "backingSource": "背景 歌っちゃ王練習部屋",
+  "backingFilter": "耳返しへ",
+  "bgmSource": "BGM 歌っちゃ王",
+  "echoSources": ["マイク エコー1", "マイク エコー2", "マイク エコー3"],
+  "micName": "Yeti",
+  "altMicUid": "HORI",
+  "dockOutputName": "CalDigit",
+  "dataDir": ".",
+  "songsJson": "../room/songs.json"
+}

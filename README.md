@@ -42,6 +42,8 @@ VTuber 配信のための **OBS 開発キット**です。**完成品を配る�
 | [kit/add_to_obs.py](kit/add_to_obs.py) | OBS に、HTML の背景（ブラウザソース）と音声入力を置く Python | OBS 33.0.1 で、背景が画面に出ることを確認 | [docs/OBSに背景を出す.md](docs/OBSに背景を出す.md) |
 | [kit/app_tap.swift](kit/app_tap.swift) | 特定のアプリの音だけを、仮の入力機器として見せる Swift（macOS 14.2 以降） | ビルドが通り、`afplay` の音を拾えた | [docs/アプリの音をOBSへ.md](docs/アプリの音をOBSへ.md) |
 | [kit/starry.html](kit/starry.html) | 見本の背景（星月夜。外部ファイルなし） | OBS の画面で表示を確認 | 同上 |
+| [歌っちゃ王/palette/](歌っちゃ王/palette/README.md) | 歌っちゃ王パレット（耳返し・伴奏のタップ・キー・声の高さ・選曲・多重録音の Swift アプリ。参考実装） | 公開版のビルドが通る。中身と同じ作者の環境のアプリで歌枠に使っている | 同じフォルダの README |
+| [歌っちゃ王/room/](歌っちゃ王/room/README.md) | 歌っちゃ王の部屋の背景ページ（声がなければカラーバーとピー音。参考実装） | 設定なしの普通のブラウザで、カラーバーに切り替わる | 同じフォルダの README |
 
 ## 確かめていないこと
 

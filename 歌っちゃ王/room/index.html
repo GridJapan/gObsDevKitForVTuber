@@ -1,0 +1,909 @@
+<!doctype html>
+<!--
+  ルーム_歌っちゃ王練習部屋 の背景（OBS ブラウザソース 1920x1080 用）。カラオケボックスの個室で、壁のテレビに選曲画面と
+  YouTube のカラオケ歌っちゃ王の動画（Vaundy の曲）を映す。音はこのブラウザソースの音として OBS に入る（モニターして CalDigit に出す）。
+  部屋の絵 room.png はテレビの画面だけ透明（key_tv.py）。その下に、テレビの画面の範囲（tv.js）で選曲画面と動画を置く。
+  操作は、リモコン（../utachaoh_remote/）から obs-websocket の BroadcastCustomEvent で受ける（{to: "utachaoh", cmd: ...}）。
+    select {index}      選曲画面のカーソルを動かす
+    play {index, guide} その曲を流す（guide: true でガイドメロあり）
+    pause               一時停止・再開
+    seek {time}         再生位置を time 秒に動かす（リモコンのスライダー）
+    stop                止めて選曲画面に戻る
+    hello               今の状態を送り返す
+    key {key}           伴奏のキー（半音 -6〜+6）。曲を流している間だけ、右上（テレビの上の壁）に DAM のように出す（元動画は原曲キー、そこから何半音か）。音の高さはパレットの耳返しミキサーが変える
+    tracks {song, selected, tracks}  多重録音のトラックの並び（パレットが送る）。曲を流している間、画面の下に 8 トラックを簡単な形で描く
+  状態は {from: "utachaoh_tv", ...} で送り返す（流している間は 0.25 秒ごと）。曲が終わったら選曲画面に戻る。
+  ただし autoReturn {on: false} を受けている間は戻らず、寄ったまま最後の絵で止める（mode: "ended"。■ 停止で選曲画面へ、⏯ でもう一度最初から）。
+  流している間（一時停止を含む）は、テレビに寄って大きく映し（右はしから中央より少し左まで）、部長（OBS のソース）を左はしへ動かす。
+  止まると元に戻す。部長は obs-websocket の SetSceneItemTransform で動かす（部長の口パクはそのまま）。
+  流している間は、画面の右下に動画の URL と QR コードを出す（スマホで読むと歌っちゃ王のその動画が開く。QR は qrcode-generator で作る）。
+  部屋の光は、曲を流していないときは青緑（room_teal.png。make_teal.py が room.png のピンク・紫の光を青緑にずらして作る）。流し始めると 8 秒かけて今のピンクへ、止めると青緑へ戻る。
+  ミラーボールは、曲を流していないときは消灯（room.png は光の点のない絵。元の光った絵は room_raw_lit.png）。
+  流し始めて寄るのに合わせて点灯し、回る（鏡のタイルを並べた球を絵の上に重ねて横に回し、壁と天井の光の点も回る。#lights のキャンバスに描く）。
+  曲を止めている間は、テーブルのドリンクに動きを付ける（グラスの水滴が流れ落ちる、ピンクの炭酸の泡がのぼる、氷の表面の光が揺れる）。
+  タロウくん（../../models/Taro の Live2D）を、曲を流していないときは画面の右に少し小さく立たせ（寄りの外に置く）、
+  流し始めて寄るのに合わせて右へ歩き去って画面の外に出る。止まると右から戻ってくる。
+  立つのはタロウくんかグリ姉さん（../../models/Guri。構図と大きさはタロウくんと同じ）で、ページを開いたときと、画面の外に出るたびに選び直す（グリ姉さんは 10%）。
+  ?chara=guri / ?chara=taro でどちらかに決められる（確かめるとき用）。
+  テーブルの液晶パネル（タブレット）は、曲を流し始めると電源が入り（中央の点→横の光の線→縦に開いて白く光る→ONLINE）、
+  サイバーパンク風の画面（NOW SINGING と曲名、イコライザー風の棒、流れるネオンのグリッドの床、走査線、ときどきグリッチ）を動かす。
+  止めると、寄りが戻ってから少し見せて電源が切れる（縦につぶれて光る線→横に縮んで点→消える）。画面の四隅へ #panel を射影変換で貼る。
+  ?panel=on でずっと点けたままにする（確かめるとき用）。
+  手前のテーブル（グラス・タブレット・マイク）は別の層（#table、table.png・table_teal.png）にしてあり、部屋の絵はテーブルのない room_notable.png・room_notable_teal.png。
+  寄っている間は、テーブルの層だけ別に 1.25 倍にして左下へ置き（TABLE_ZOOM）、タブレットとその液晶を画面の左に入れる。部長は寄っている間 LEFT（../avatar_bucho/places.json の left_dx だけ左）。
+  液晶パネルとドリンクの動き（#drinks）はテーブルの層の中なので、一緒に動く。4 枚の絵は make_table.py が作る。
+  曲の一覧は songs.js（make_songs.py が ../../カラオケ歌っちゃ王/Vaundy楽曲一覧.md から作る）。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>歌っちゃ王練習部屋</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; transition: transform 1s ease-in-out; }
+  #tv { position: absolute; background: #05030c; overflow: hidden; }
+  /* 曲を流していないときは青緑の部屋（room_teal.png を room.png の上に重ねる）。流し始めると 8 秒かけてピンクの部屋へ、止めると 3 秒で青緑へ戻す */
+  #roomTeal, #tableTeal { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; opacity: 1; transition: opacity 3s ease-in-out; }
+  #roomTeal.off, #tableTeal.off { opacity: 0; transition: opacity 8s ease-in-out; }
+  /* 手前のテーブル（グラス・タブレット・マイクを含む）の層。寄っている間は、テレビの寄りとは別に、大きく低めに置いてタブレットを画面に入れる */
+  #table { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; transition: transform 1s ease-in-out; pointer-events: none; }
+  #table img, #drinks { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #room, #lights { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; }
+  /* テーブルの液晶パネル（四隅への射影変換は JS で当てる） */
+  #panel { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+  #player, #menu { position: absolute; inset: 0; }
+  #player { opacity: 0; transition: opacity .4s; }
+  #player.on { opacity: 1; }
+  #player iframe { width: 100%; height: 100%; border: 0; }
+  /* 選曲画面 */
+  #menu { font-family: "Hiragino Sans", sans-serif; color: #fff; background: radial-gradient(ellipse at 30% 20%, #3b1d6e 0%, #120826 60%, #05030c 100%); }
+  #menu .head { position: absolute; left: 24px; right: 24px; top: 14px; display: flex; align-items: baseline; gap: 14px; }
+  #menu .head b { font-size: 30px; letter-spacing: .06em; text-shadow: 0 0 12px #c56cff; }
+  #menu .head span { font-size: 18px; color: #c9b8ff; }
+  #menu .head .guide { margin-left: auto; font-size: 18px; padding: 2px 10px; border: 2px solid #c9b8ff; border-radius: 6px; }
+  #list { position: absolute; left: 24px; right: 24px; top: 62px; bottom: 34px; overflow: hidden; }
+  #list .row { height: 40px; line-height: 40px; font-size: 24px; padding: 0 14px; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #list .row i { display: inline-block; width: 44px; font-style: normal; color: #9c8ad6; font-size: 20px; }
+  #list .row.sel { background: linear-gradient(90deg, #ff4fa8, #8c4dff); box-shadow: 0 0 14px #ff4fa8aa; }
+  #list .row.sel i { color: #fff; }
+  #menu .foot { position: absolute; left: 24px; right: 24px; bottom: 6px; font-size: 16px; color: #9c8ad6; }
+  /* 曲名の帯（流し始めに数秒出す） */
+  #banner { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 18px; font: bold 24px "Hiragino Sans", sans-serif; color: #fff;
+            background: linear-gradient(90deg, #000c, #0000); opacity: 0; transition: opacity .5s; }
+  #banner.on { opacity: 1; }
+  /* 右下の URL と QR コード（寄りの外に置くので大きさは変わらない） */
+  /* 右下に QR コード（右と下から 2px 離す。枠なし。白い余白は読み取りに要るので付ける）。URL の文字は画面中央より少し右から 1 行で（枠なし） */
+  #qr { position: absolute; right: 2px; bottom: 2px; width: 238px; height: 238px; background: #fff; padding: 11px; box-sizing: border-box;
+        opacity: 0; transition: opacity .6s; }
+  #qr img, #qr canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+  #url { position: absolute; left: 1000px; bottom: 16px; color: #fff; font: 600 20px "Hiragino Sans", sans-serif; white-space: nowrap;
+         text-shadow: 0 0 6px #000, 0 0 2px #000; opacity: 0; transition: opacity .6s; display: flex; flex-direction: column; gap: 2px; }
+  #url small { font-size: 15px; font-weight: 500; color: #e2d6ff; }   /* 上の行に分けて、URL が QR コードにかぶらないように */
+  #qr.on, #url.on { opacity: 1; }
+  /* 多重録音の 8 トラック（部長と QR コードの間。URL の文字の上） */
+  #tracks { position: absolute; left: 900px; top: 820px;   /* 寄ったときのテレビの左端（x=860）より少し右から（2026-11-05 に 808 から動かした） */
+            width: 532px; height: 204px; opacity: 0; transition: opacity .6s; }
+  #tracks.on { opacity: 1; }
+  #paused { position: absolute; inset: 0; display: none; place-items: center; font: bold 48px "Hiragino Sans", sans-serif; color: #fff; background: #0008; }
+  #paused.on { display: grid; }
+  /* モニタリングミキサーの表示（カラオケ中だけ。寄ったときのミラーボール〔中心 x 123・y 197、半径 137〕の右上）。値は歌っちゃ王パレットが 0.1 秒ごとに送る */
+  /* 音量とエフェクトの枠は、右上の「KEY 原曲キー」の札の左に横に並べる（right は札の幅に合わせて JS で決める。2026-11-06 に、ミラーボールの右上から移した）。
+     縦に積むと寄ったテレビ〔上の端 y 196〕にかかるので、横に並べて高さを抑える */
+  #mix { position: absolute; right: 420px; top: 34px; display: flex; flex-direction: row; align-items: flex-start; gap: 10px;
+         font: 700 17px "Hiragino Sans", sans-serif; color: #fff; opacity: 0; transition: opacity .6s; }
+  #mix.on { opacity: 1; }
+  /* 枠は 2 つ: マイク・カラオケと、フィルタ（2026-11-06 に分けた。位置は前と同じ、上下に並べる） */
+  #mix .card { width: 270px; box-sizing: border-box; padding: 10px 14px 8px; border-radius: 12px; background: #000a; border: 2px solid #5fd4d0; box-shadow: 0 0 14px #5fd4d066; }
+  #mix .row { display: grid; grid-template-columns: 70px 1fr 74px; align-items: center; gap: 8px; height: 28px; }
+  #mix .row.off { opacity: .35; }
+  #mix .bar { height: 12px; border-radius: 6px; background: #ffffff22; overflow: hidden; }
+  #mix .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #3ddc84 0 80%, #ffd23c 80% 95%, #ff4d4d 95%); background-size: 82px 100%; }   /* 色は帯の全長で決める（-12 dB から黄、-3 dB から赤） */
+  /* 声の高さ（ミラーボールの右上。パレットが送る pitch〔MIDI の音の番号〕を、固定の段の上に四角いバーで描く） */
+  #pitch { position: absolute; left: 292px; top: 40px; opacity: 0; transition: opacity .6s; }
+  #pitch.on { opacity: 1; }
+  #mix .fx { grid-column: 2 / 4; font-size: 15px; font-weight: 600; color: #c8f3f1; }
+  #mix .bar.set { height: 6px; border-radius: 3px; }   /* 設定値のバーは、メーターの半分の太さ */
+  #mix .bar.set i { background: #5fd4d0; border-radius: 3px; }   /* 設定値のバー（メーターと見分けるため 1 色） */
+  #mix.fxoff .fxrow { opacity: .35; }
+  #mix .val { font-size: 15px; font-weight: 600; text-align: right; color: #c8f3f1; font-variant-numeric: tabular-nums; }
+  /* キー（曲を流している間だけ。寄ったテレビの上の壁） */
+  #key { position: absolute; right: 24px; top: 34px; padding: 6px 18px; border-radius: 12px; font: 800 40px "Hiragino Sans", sans-serif; color: #fff;
+         background: #0008; box-shadow: 0 0 14px #c56cff88; border: 2px solid #c9b8ff; opacity: 0; transition: opacity .6s; letter-spacing: .04em; }
+  #key.on { opacity: 1; }
+  #key { display: flex; align-items: baseline; gap: 12px; }
+  #key small { font-size: 22px; font-weight: 700; color: #c9b8ff; }
+  #key em { font-size: 17px; font-weight: 600; font-style: normal; color: #c9b8ff; }
+  #key.up b { color: #ffb15c; } #key.down b { color: #6fd6ff; }
+  /* タロウくん（右に立つ。曲を流している間は右の画面外へ） */
+  #taro { position: absolute; left: 1380px; top: 470px; width: 560px; height: 610px; transition: transform 1.2s ease-in-out; }
+  #taro.away { transform: translateX(620px); }
+  /* 放送休止のカラーバー（2026-11-29 仕様変更）: 歌っちゃ王の規約で「歌声なしで歌詞を表示する」ことは禁止。曲を出している間、人の声（声の高さが取れた音）が
+     3 秒とぎれたら、テレビの画面全体を深夜の放送休止のようなカラーバーにし、歌っちゃ王の音は消して 1 kHz の「ピー」音だけにする。声が入ったら元に戻す。
+     旧: 歌詞の帯にすりガラスのモザイクをかけていた。マスクは「改変」に当たり、著作者人格権（同一性保持権）の問題になり得るので、やめた（隠すのでなく、映像も音も差し替える） */
+  #bars { position: absolute; inset: 0; pointer-events: none; display: none; flex-direction: column; background: #000; }
+  #bars.on { display: flex; }
+  #bars > div { display: flex; }
+  #bars i { flex: 1; }
+  #bars .r1 { flex: 7; } #bars .r2 { flex: 1; } #bars .r3 { flex: 2; }
+</style>
+<script src="config.js"></script><!-- 公開版: OBS の接続先・場面名・キャラクターのモデルの場所（config.example.js を写して作る。git に入れない） -->
+<script src="tv.js"></script>
+<script src="songs.js"></script>
+<script src="obs_link.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+</head>
+<body>
+<div id="stage">
+<div id="tv">
+  <div id="menu">
+    <div class="head"><b>Vaundy</b><span class="guide" id="guide"></span></div>
+    <div id="list"></div>
+  </div>
+  <div id="player"><div id="yt"></div></div>
+  <div id="bars"><div class="r1"><i style="background:#c0c0c0"></i><i style="background:#c0c000"></i><i style="background:#00c0c0"></i><i style="background:#00c000"></i><i style="background:#c000c0"></i><i style="background:#c00000"></i><i style="background:#0000c0"></i></div><div class="r2"><i style="background:#0000c0"></i><i style="background:#131313"></i><i style="background:#c000c0"></i><i style="background:#131313"></i><i style="background:#00c0c0"></i><i style="background:#131313"></i><i style="background:#c0c0c0"></i></div><div class="r3"><i style="background:#00214c"></i><i style="background:#ffffff"></i><i style="background:#32006a"></i><i style="background:#131313"></i><i style="background:#090909"></i><i style="background:#131313"></i><i style="background:#1d1d1d"></i></div></div>
+  <div id="banner"></div>
+  <div id="paused">一時停止</div>
+</div>
+<img id="room" src="room_notable.png">
+<img id="roomTeal" src="room_notable_teal.png">
+<canvas id="lights" width="1920" height="1080"></canvas>
+</div>
+<div id="table">
+<img src="table.png">
+<img id="tableTeal" src="table_teal.png">
+<canvas id="panel" width="480" height="320"></canvas>
+<canvas id="drinks" width="1920" height="1080"></canvas>
+</div>
+<canvas id="tracks" width="532" height="204"></canvas>
+<div id="taro"></div>
+<div id="key"><small>KEY</small><b>原曲キー</b><em></em></div>
+<canvas id="pitch" width="440" height="340"></canvas>
+<div id="mix">
+  <div class="card">
+    <div class="row" id="mixMic"><span>マイク</span><div class="bar"><i></i></div><span class="val">―</span></div>
+    <div class="row" id="mixKar"><span>カラオケ</span><div class="bar"><i></i></div><span class="val">―</span></div>
+  </div>
+  <div class="card">
+    <div class="row fxrow" id="mixFx"><span>フィルタ</span><span class="fx">OFF</span></div>
+    <div class="row fxrow" id="mixFxDb"><span>大きさ</span><div class="bar set"><i></i></div><span class="val">―</span></div>
+    <div class="row fxrow" id="mixFxSec"><span>長さ</span><div class="bar set"><i></i></div><span class="val">―</span></div>
+  </div>
+</div>
+<div id="qr"></div>
+<div id="url"><small>この曲の音源（カラオケ歌っちゃ王）</small><span id="urltext"></span></div>
+<script>
+const tv = document.getElementById("tv");
+Object.assign(tv.style, { left: TV.x0 + "px", top: TV.y0 + "px", width: (TV.x1 - TV.x0 + 1) + "px", height: (TV.y1 - TV.y0 + 1) + "px" });
+const list = document.getElementById("list"), playerBox = document.getElementById("player");
+const banner = document.getElementById("banner"), pausedEl = document.getElementById("paused");
+const ROWS = 7;   // 選曲画面に一度に出す行数
+
+// ---- 流している間の寄り（ズーム）と、部長の位置 ----
+// テレビの左端を ZOOM_X0、右端を ZOOM_X1 に合わせて拡大する。上は部屋の絵がはみ出さないよう 0 にそろえる
+const ZOOM_X0 = 860, ZOOM_X1 = 1910;
+const ZS = (ZOOM_X1 - ZOOM_X0) / (TV.x1 - TV.x0 + 1), ZTX = ZOOM_X0 - ZS * TV.x0;
+const stage = document.getElementById("stage");
+// 部長（OBS のソース「部長 歌っちゃ王」、左上基準）の位置。HOME はふだん、LEFT は左はし（寄っている間）。
+// 数字はここに書かず、../avatar_bucho/places.json（部長の置き方を書く唯一の場所）から読む。
+// 前はここに HOME = (480, 540) と書いてあり、ソースの置き方を変えたあとも古いままだったので、OBS を起動するたびに部長がずれた（2026-11-05）。
+// places.json を読めないときは、OBS の今の位置を HOME にして、上書きはしない
+const ROOM = window.ROOM || {};   // 公開版: config.js の設定（ない項目は作者の環境の値）
+const BUCHO = ROOM.avatarSource || "部長 歌っちゃ王", SCENE = ROOM.scene || "ルーム_歌っちゃ王練習部屋";
+let HOME = null, LEFT = null;
+// 寄っている間のテーブルの層: 1.25 倍にして左へ寄せ、奥の縁がソファの背もたれの上の端あたりに来るよう下げる（タブレットが画面の左に入る）
+const TABLE_ZOOM = "translate(-234px, -158px) scale(1.25)";
+const tableLayer = document.getElementById("table");
+let buchoId = null, buchoAt = null, buchoAnim = 0, zoomed = false;
+function setZoom(on) {
+  if (on === zoomed) return;
+  zoomed = on;
+  lightTarget = on ? 1 : 0;
+  stage.style.transform = on ? `translate(${ZTX}px, 0px) scale(${ZS})` : "none";
+  if (HOME) moveBucho(on ? LEFT : HOME);
+  document.getElementById("taro").classList.toggle("away", on);
+  if (on) setTimeout(pickChara, 1300);   // 画面の外に出きってから、次に戻ってくるのを選び直す
+  tableLayer.style.transform = on ? TABLE_ZOOM : "none";
+  document.getElementById("roomTeal").classList.toggle("off", on);
+  document.getElementById("tableTeal").classList.toggle("off", on);
+  // 液晶パネル: 流し始めたら電源を入れる。止めたら、寄りが戻りきってから少し見せて電源を切る
+  clearTimeout(panelOffTimer);
+  if (on) panelPower(true); else panelOffTimer = setTimeout(() => { if (!zoomed) panelPower(false); }, PANEL_HOLD);
+}
+
+// ---- タロウくん・グリ姉さん: 右に立って、ゆっくり体を揺らす（まばたきはモデルの EyeBlink で自動、尻尾は物理演算で揺れる） ----
+// 全身の高さ TARO_H（部長より少し小さく）。上半身だけを、画面の下から出す。2 体とも読み込んでおき、選んだ方だけを見せる
+const TARO_H = 560, GURI_RATE = 0.1;
+const FORCE = new URLSearchParams(location.search).get("chara");
+const charas = {};
+let chara = FORCE === "guri" || FORCE === "taro" ? FORCE : (Math.random() < GURI_RATE ? "guri" : "taro");
+function showChara() { const want = charas[chara] ? chara : Object.keys(charas)[0]; for (const [k, m] of Object.entries(charas)) m.visible = k === want; }   // 公開版: 選んだ方のモデルがなければ、あるほうを出す
+function pickChara() {
+  if (FORCE === "guri" || FORCE === "taro" || !zoomed) return;   // 画面の外にいるときだけ入れ替える
+  chara = Math.random() < GURI_RATE ? "guri" : "taro";
+  showChara();
+}
+(() => {
+  const box = document.getElementById("taro");
+  const app = new PIXI.Application({ width: 560, height: 610, backgroundAlpha: 0, antialias: true, autoStart: true });
+  box.appendChild(app.view);
+  for (const [key, path] of Object.entries(ROOM.models || {}))   // 公開版: モデルは入れていない。config.js の models に { taro: "….model3.json", guri: "…" } を書いたときだけ出す
+  PIXI.live2d.Live2DModel.from(path, { autoInteract: false }).then(model => {
+    app.stage.addChild(model);
+    charas[key] = model; showChara();
+    model.scale.set(TARO_H / model.height);
+    model.anchor.set(0.5, 0);
+    model.position.set(280, 167);   // 画面の下の端が、尻尾の下の端（モデルの上から 78%）のすぐ下。靴とズボンの下は切れる
+    const im = model.internalModel, core = im.coreModel, natural = im.updateNaturalMovements.bind(im);
+    im.updateNaturalMovements = (dt, now) => {
+      natural(dt, now);
+      const t = performance.now() / 1000, w = 2 * Math.PI / 4.5;   // 1 往復 4.5 秒（部長よりゆっくり）
+      core.addParameterValueById("ParamAngleX", Math.sin(t * w) * 8);
+      core.addParameterValueById("ParamAngleZ", Math.sin(t * w - 0.8) * 5);
+      core.addParameterValueById("ParamAngleY", Math.sin(t * w * 0.5) * 3);
+      core.addParameterValueById("ParamBodyAngleX", Math.sin(t * w) * 3);
+      core.addParameterValueById("ParamBodyAngleZ", Math.sin(t * w - 0.8) * 2);
+    };
+  }).catch(e => console.error(key, e));
+})();
+// ---- テーブルの液晶パネル: 曲を流し始めると電源が入り、サイバーパンク風の画面を動かす。止めると寄りが戻ってから少し見せて電源が切れる ----
+// 画面の四隅（room.png・room_teal.png 共通）へ、480x320 のキャンバスを射影変換（CSS の matrix3d）で貼る。テーブルの層（#table）の中なので、寄っている間もテーブルと一緒に動く
+// ?panel=on でずっと点けたままにする（確かめるとき用）
+const PANEL_Q = [[231, 738], [409, 717], [454, 849], [272, 883]];   // 左上・右上・右下・左下
+const panel = document.getElementById("panel"), pc = panel.getContext("2d"), PW = panel.width, PH = panel.height;
+const pbuf = document.createElement("canvas"); pbuf.width = PW; pbuf.height = PH;
+const bc = pbuf.getContext("2d");
+(() => {   // 長方形 (0,0)-(PW,PH) を四隅へ写す射影変換（Heckbert の式）
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = PANEL_Q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+  panel.style.transform = `matrix3d(${a / PW},${d / PW},0,${g / PW},${b / PH},${e / PH},0,${h / PH},0,0,1,0,${x0},${y0},0,1)`;
+})();
+const PANEL_FORCE = new URLSearchParams(location.search).get("panel") === "on";
+const BOOT = 1.1, SHUT = 0.7, PANEL_HOLD = 2600;   // 電源が入る・切れるまでの秒数。止めてから電源を切るまでの ms（寄りが戻る 1 秒＋見せる分）
+let panelState = "off", panelT0 = 0, panelRaf = 0, panelOffTimer = 0, nextGlitch = 0, glitchUntil = 0;
+function panelPower(on) {
+  clearTimeout(panelOffTimer);
+  if (on) { if (panelState === "on" || panelState === "boot") return; panelState = "boot"; }
+  else { if (PANEL_FORCE || panelState === "off" || panelState === "shut") return; panelState = "shut"; }
+  panelT0 = performance.now();
+  if (!panelRaf) panelRaf = requestAnimationFrame(panelFrame);
+}
+const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const pbars = Array.from({ length: 18 }, () => ({ p: Math.random() * 6.3, f: 0.9 + Math.random() * 1.6, v: 0 }));
+// 棒の高さは、歌っちゃ王パレットが送る、配信に渡す音（モニタリングミキサーの音）の周波数分析（spec: 60 Hz〜12 kHz を 18 本、0〜1）で決める。
+// 上がるときは速く、下がるときはゆっくり。2 秒届かなければ、前の飾りの動き（サイン波）に戻す（2026-11-06）
+let specT = [], specAt = 0;
+function panelTitle() { return st.playing ? st.playing.title : (SONGS[st.index] || {}).title || ""; }
+// 中身（電源が入っている間の画面）を pbuf に描く
+function drawPanelContent(t) {
+  const W = PW, H = PH, HZ = 214;   // HZ: グリッドの床の地平線
+  const bg = bc.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#0d0426"); bg.addColorStop(0.62, "#2b0b52"); bg.addColorStop(1, "#07011a");
+  bc.fillStyle = bg; bc.fillRect(0, 0, W, H);
+  // 上の帯: NOW SINGING と点滅する点
+  bc.font = "700 19px Menlo, monospace"; bc.textBaseline = "middle";
+  bc.shadowColor = "#29f6ff"; bc.shadowBlur = 10; bc.fillStyle = "#29f6ff";
+  bc.fillText("NOW SINGING", 22, 24);
+  if (Math.floor(t * 2) % 2 === 0) { bc.fillStyle = "#ff3fd8"; bc.shadowColor = "#ff3fd8"; bc.beginPath(); bc.arc(W - 30, 24, 7, 0, 7); bc.fill(); }
+  bc.fillStyle = "#c9b8ff"; bc.shadowBlur = 0; bc.font = "600 13px Menlo, monospace"; bc.textAlign = "right";
+  bc.fillText("VAUNDY // CH.07", W - 46, 24); bc.textAlign = "left";
+  bc.fillStyle = "#29f6ff55"; bc.fillRect(22, 40, W - 44, 2);
+  // 曲名（はみ出す長さなら横に流す）
+  bc.font = "800 34px 'Hiragino Sans', sans-serif"; bc.fillStyle = "#fff"; bc.shadowColor = "#ff3fd8"; bc.shadowBlur = 16;
+  const title = panelTitle(), tw = bc.measureText(title).width, room = W - 44;
+  bc.save(); bc.beginPath(); bc.rect(22, 48, room, 50); bc.clip();
+  const tx = tw <= room ? 22 : 22 - ((t * 60) % (tw + 80));
+  bc.fillText(title, tx, 74); if (tw > room) bc.fillText(title, tx + tw + 80, 74);
+  bc.restore();
+  // イコライザー風の棒（地平線から上へ）
+  const bw = 19, gap = (W - 44 - bw * pbars.length) / (pbars.length - 1);
+  const eq = bc.createLinearGradient(0, HZ, 0, HZ - 100); eq.addColorStop(0, "#29f6ff"); eq.addColorStop(1, "#ff3fd8");
+  bc.fillStyle = eq; bc.shadowColor = "#b04dff"; bc.shadowBlur = 12;
+  const live = performance.now() - specAt < 2000 && specT.length === pbars.length;
+  pbars.forEach((b, i) => {
+    let v;
+    if (live) { const g = specT[i]; b.v = g > b.v ? b.v + (g - b.v) * 0.6 : b.v + (g - b.v) * 0.12; v = b.v; }
+    else v = (0.5 + 0.5 * Math.sin(t * b.f * 4 + b.p)) * (0.55 + 0.45 * Math.sin(t * 1.3 + i * 0.7));
+    const h = 8 + 92 * v, x = 22 + i * (bw + gap);
+    for (let y = HZ - 4; y > HZ - 4 - h; y -= 7) bc.fillRect(x, y - 5, bw, 5);   // 段に区切った棒
+  });
+  bc.shadowBlur = 0;
+  // ネオンのグリッドの床（手前へ流れる）
+  bc.save(); bc.beginPath(); bc.rect(0, HZ, W, H - HZ); bc.clip();
+  const fl = bc.createLinearGradient(0, HZ, 0, H); fl.addColorStop(0, "#1a0636"); fl.addColorStop(1, "#05010f");
+  bc.fillStyle = fl; bc.fillRect(0, HZ, W, H - HZ);
+  bc.strokeStyle = "#ff2fd0"; bc.lineWidth = 1.6; bc.shadowColor = "#ff2fd0"; bc.shadowBlur = 8;
+  for (let i = -14; i <= 14; i++) { bc.beginPath(); bc.moveTo(W / 2 + i * 9, HZ); bc.lineTo(W / 2 + i * 62, H); bc.stroke(); }
+  const sp = (t * 0.55) % 1;
+  for (let k = 0; k < 9; k++) {
+    const z = (k + sp) / 9, y = HZ + (H - HZ) * z * z;
+    bc.globalAlpha = 0.2 + 0.8 * z; bc.beginPath(); bc.moveTo(0, y); bc.lineTo(W, y); bc.stroke();
+  }
+  bc.restore(); bc.globalAlpha = 1;
+  bc.fillStyle = "#29f6ff"; bc.shadowColor = "#29f6ff"; bc.shadowBlur = 14; bc.fillRect(0, HZ - 1, W, 2); bc.shadowBlur = 0;
+  // 下の行: 流れる 16 進の文字
+  bc.font = "500 11px Menlo, monospace"; bc.fillStyle = "#29f6ffaa";
+  const hex = Array.from({ length: 12 }, (_, i) => ((Math.floor(t * 8) * 2654435761 + i * 40503) >>> 0).toString(16).slice(-4).toUpperCase()).join(" ");
+  bc.fillText("SIG " + hex, 22, H - 14);
+  // 走査線と、周りを暗く
+  bc.fillStyle = "rgba(0,0,0,0.22)"; for (let y = 0; y < H; y += 3) bc.fillRect(0, y, W, 1);
+  const vg = bc.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.62);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.55)");
+  bc.fillStyle = vg; bc.fillRect(0, 0, W, H);
+}
+// 中身を写し、グリッチ（横の帯がずれ、色がずれる）を amount の強さで足す
+function blitPanel(amount) {
+  pc.drawImage(pbuf, 0, 0);
+  if (amount <= 0) return;
+  const n = 2 + Math.floor(amount * 6);
+  for (let i = 0; i < n; i++) {
+    const y = Math.random() * PH, h = 4 + Math.random() * 26 * amount, dx = (Math.random() - 0.5) * 70 * amount;
+    pc.drawImage(pbuf, 0, y, PW, h, dx, y, PW, h);
+    pc.fillStyle = Math.random() < 0.5 ? "rgba(41,246,255,0.18)" : "rgba(255,63,216,0.18)";
+    pc.fillRect(0, y, PW, h);
+  }
+}
+function panelFrame(now) {
+  panelRaf = 0;
+  const e = (now - panelT0) / 1000, t = now / 1000, W = PW, H = PH;
+  pc.clearRect(0, 0, W, H);
+  if (panelState === "boot" || panelState === "on") {
+    if (panelState === "boot" && e >= BOOT) panelState = "on";
+    if (e < 0.1) {                         // 中央の点
+      pc.fillStyle = "#000"; pc.fillRect(0, 0, W, H);
+      pc.fillStyle = "#fff"; pc.shadowColor = "#29f6ff"; pc.shadowBlur = 20;
+      pc.beginPath(); pc.arc(W / 2, H / 2, 1 + 4 * ease(e / 0.1), 0, 7); pc.fill(); pc.shadowBlur = 0;
+    } else if (e < 0.35) {                 // 横の光の線が伸びる
+      const w = W * ease((e - 0.1) / 0.25);
+      pc.fillStyle = "#000"; pc.fillRect(0, 0, W, H);
+      pc.fillStyle = "#fff"; pc.shadowColor = "#29f6ff"; pc.shadowBlur = 24;
+      pc.fillRect(W / 2 - w / 2, H / 2 - 2, w, 4); pc.shadowBlur = 0;
+    } else if (e < 0.6) {                  // 縦に開いて白く光る
+      const p = ease((e - 0.35) / 0.25), h = Math.max(4, H * p);
+      drawPanelContent(t);
+      pc.fillStyle = "#000"; pc.fillRect(0, 0, W, H);
+      pc.save(); pc.beginPath(); pc.rect(0, H / 2 - h / 2, W, h); pc.clip();
+      blitPanel(0.8);
+      pc.fillStyle = `rgba(255,255,255,${1 - p * 0.75})`; pc.fillRect(0, 0, W, H);
+      pc.restore();
+    } else {                               // 中身。グリッチが収まっていき、ONLINE を出す
+      drawPanelContent(t);
+      if (t > nextGlitch) { glitchUntil = t + 0.12 + Math.random() * 0.1; nextGlitch = t + 2.5 + Math.random() * 3.5; }
+      const boot = e < 1.1 ? 1 - (e - 0.6) / 0.5 : 0;
+      blitPanel(Math.max(boot, t < glitchUntil ? 0.45 : 0));
+      if (e < 2.0) {
+        const a = e < 1.6 ? 1 : 1 - (e - 1.6) / 0.4;
+        pc.globalAlpha = a * (Math.floor(e * 12) % 2 === 0 || e > 0.9 ? 1 : 0.4);
+        pc.fillStyle = "rgba(5,1,20,0.82)"; pc.fillRect(W / 2 - 104, H / 2 - 30, 208, 60);
+        pc.strokeStyle = "#29f6ff"; pc.lineWidth = 2; pc.shadowColor = "#29f6ff"; pc.shadowBlur = 14;
+        pc.strokeRect(W / 2 - 104, H / 2 - 30, 208, 60);
+        pc.fillStyle = "#29f6ff"; pc.font = "800 30px Menlo, monospace"; pc.textAlign = "center"; pc.textBaseline = "middle";
+        pc.fillText("ONLINE", W / 2, H / 2 + 1); pc.textAlign = "left"; pc.shadowBlur = 0; pc.globalAlpha = 1;
+      }
+    }
+  } else if (panelState === "shut") {
+    if (e < 0.3) {                         // 縦につぶれて光る
+      const p = ease(e / 0.3), h = Math.max(4, H * (1 - p));
+      drawPanelContent(t);
+      pc.fillStyle = "#000"; pc.fillRect(0, 0, W, H);
+      pc.drawImage(pbuf, 0, H / 2 - h / 2, W, h);
+      pc.fillStyle = `rgba(255,255,255,${p})`; pc.fillRect(0, H / 2 - h / 2, W, h);
+    } else if (e < 0.55) {                 // 横に縮んで点に
+      const w = Math.max(6, W * (1 - ease((e - 0.3) / 0.25)));
+      pc.fillStyle = "#000"; pc.fillRect(0, 0, W, H);
+      pc.fillStyle = "#fff"; pc.shadowColor = "#29f6ff"; pc.shadowBlur = 24;
+      pc.fillRect(W / 2 - w / 2, H / 2 - 2, w, 4); pc.shadowBlur = 0;
+    } else if (e < SHUT) {                 // 点が消える
+      const a = 1 - (e - 0.55) / (SHUT - 0.55);
+      pc.fillStyle = `rgba(0,0,0,${a})`; pc.fillRect(0, 0, W, H);
+      pc.fillStyle = `rgba(255,255,255,${a})`; pc.shadowColor = "#29f6ff"; pc.shadowBlur = 16;
+      pc.beginPath(); pc.arc(W / 2, H / 2, 4 * a + 1, 0, 7); pc.fill(); pc.shadowBlur = 0;
+    } else { panelState = "off"; return; }   // 透明に戻して止める（元の暗い画面が見える）
+  } else return;
+  panelRaf = requestAnimationFrame(panelFrame);
+}
+if (PANEL_FORCE) panelPower(true);
+// ---- ミラーボール: 点灯の度合い light（0〜1）を 1 秒かけて変え、点灯中は回す ----
+const BALL = { x: 665, y: 131, r: 91 };
+const lc = document.getElementById("lights").getContext("2d");
+const DOT_COLORS = ["#c86bff", "#6f8bff", "#ff6fcf", "#9f7dff", "#5fb4ff"];
+// 光の点: 球のまわりの向き（経度・緯度）を持ち、回転で経度が進む。前を向いているものだけ、壁と天井に映す
+const dots = Array.from({ length: 160 }, (_, i) => ({ lon: Math.random() * Math.PI * 2, lat: -0.15 + Math.random() * 1.1,
+  size: 9 + Math.random() * 14, color: DOT_COLORS[i % DOT_COLORS.length] }));
+// 球の上の鏡のきらめき: 経度と緯度。回転で経度が進み、手前にあるときだけ光る
+const glints = Array.from({ length: 46 }, () => ({ lon: Math.random() * Math.PI * 2, lat: (Math.random() * 2 - 1) * 1.3 }));
+let light = 0, lightTarget = 0, spin = 0, lastT = performance.now();
+function drawLights(now) {
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  light += Math.sign(lightTarget - light) * Math.min(Math.abs(lightTarget - light), dt);   // 1 秒で切り替わる
+  spin += dt * 0.6 * light;   // 回る速さ（点灯の度合いに合わせて回り出す・止まる）
+  lc.clearRect(0, 0, 1920, 1080); dc.clearRect(0, 0, 1920, 1080);
+  drawDrinks(dt, now, 1 - light);   // 曲を止めている間（消灯の度合いに合わせて）
+  if (light > 0.001) {
+    // 壁と天井の光の点（テレビの画面の上には映さない）
+    lc.save();
+    lc.beginPath(); lc.rect(0, 0, 1920, 1080); lc.rect(TV.x0, TV.y1 + 1, TV.x1 - TV.x0 + 1, -(TV.y1 - TV.y0 + 1));
+    lc.moveTo(BALL.x + BALL.r + 2, BALL.y); lc.arc(BALL.x, BALL.y, BALL.r + 2, 0, Math.PI * 2, true); lc.clip("evenodd");   // テレビの画面と球の上には映さない
+    lc.globalCompositeOperation = "lighter";
+    for (const d of dots) {
+      const lon = d.lon + spin, front = Math.cos(lon);
+      if (front <= 0.05) continue;
+      const x = BALL.x - Math.sin(lon) * 1150 * Math.cos(d.lat), y = BALL.y + 40 + Math.sin(d.lat) * 520;   // 壁の点は球の裏側の反射なので、手前の面（右へ動く）と逆に左へ流れる
+      if (y > 620) continue;   // ソファより下には映さない
+      lc.globalAlpha = light * front * 0.75;
+      lc.fillStyle = d.color; lc.shadowColor = d.color; lc.shadowBlur = 14;
+      lc.beginPath(); lc.ellipse(x, y, d.size * (0.5 + 0.5 * front), d.size * 0.6, 0, 0, Math.PI * 2); lc.fill();
+    }
+    lc.restore();
+    // 球: まわりの光と、表面のきらめき
+    lc.save();
+    const glow = lc.createRadialGradient(BALL.x, BALL.y, BALL.r * 0.6, BALL.x, BALL.y, BALL.r * 1.8);
+    glow.addColorStop(0, `rgba(230,200,255,${0.35 * light})`); glow.addColorStop(1, "rgba(230,200,255,0)");
+    lc.fillStyle = glow; lc.fillRect(BALL.x - BALL.r * 2, BALL.y - BALL.r * 2, BALL.r * 4, BALL.r * 4);
+    lc.beginPath(); lc.arc(BALL.x, BALL.y, BALL.r, 0, Math.PI * 2); lc.clip();
+    drawBallTiles(now);
+    lc.globalCompositeOperation = "lighter";
+    for (const g of glints) {
+      const lon = g.lon + spin * 2.2, z = Math.cos(lon) * Math.cos(g.lat);
+      if (z <= 0) continue;
+      const x = BALL.x + Math.sin(lon) * Math.cos(g.lat) * BALL.r, y = BALL.y - Math.sin(g.lat) * BALL.r * 0.75;
+      const a = light * Math.pow(z, 3) * (0.6 + 0.4 * Math.sin(now / 90 + g.lon * 7));
+      lc.fillStyle = `rgba(240,220,255,${a * 0.5})`;
+      const w = 10 * (0.4 + 0.6 * z);
+      lc.fillRect(x - w / 2, y - 5, w, 10);
+    }
+    lc.restore();
+  }
+  requestAnimationFrame(drawLights);
+}
+requestAnimationFrame(drawLights);
+
+// 回るミラーボール: 点灯している間は、絵の球の上に、鏡のタイルを並べた球を描き直して回す（タイルの模様ごと横に流れるので、球そのものが回って見える）。
+// 前は絵の球をそのまま残して明るさの帯を重ねていただけで、光だけが回って見えた（2026-11-05 に描き直した）。
+// タイルは緯度の帯ごとに並べ、1 枚ずつ明るさと色み（銀・薄紫・ピンク・青み）を変える。左上からの光で陰をつけ、縁を暗くして丸く見せる。
+// 球の手前の面は右へ動く（spin が増えると経度が進む）。点灯の度合い light に合わせて、絵の球から切り替わる
+const TILE_TINTS = [[214, 214, 228], [200, 186, 236], [236, 190, 222], [184, 204, 238], [226, 226, 236]];
+const LIGHT_DIR = (() => { const v = [-0.55, 0.6, 0.58], l = Math.hypot(...v); return v.map(c => c / l); })();
+function drawBallTiles(now) {
+  const R = BALL.r, BANDS = 16, dLat = Math.PI / BANDS;
+  lc.save();
+  lc.globalAlpha = Math.min(1, light * 1.5);
+  lc.fillStyle = "#17131f";   // タイルのすき間（目地）
+  lc.beginPath(); lc.arc(BALL.x, BALL.y, R, 0, Math.PI * 2); lc.fill();
+  const P = (lo, la) => [BALL.x + R * Math.cos(la) * Math.sin(lo), BALL.y - R * Math.sin(la)];
+  for (let b = 0; b < BANDS; b++) {
+    const la0 = -Math.PI / 2 + b * dLat, la1 = la0 + dLat, lam = (la0 + la1) / 2;
+    const n = Math.max(6, Math.round(34 * Math.cos(lam))), dLon = Math.PI * 2 / n;
+    for (let k = 0; k < n; k++) {
+      const lo0 = k * dLon + spin + b * 0.37, lom = lo0 + dLon / 2;
+      const cz = Math.cos(lom) * Math.cos(lam);
+      if (cz <= 0.02) continue;   // 裏側
+      // タイルの面の向き（右が x、上が y、手前が z）と、光の当たり方
+      const nx = Math.cos(lam) * Math.sin(lom), ny = Math.sin(lam), nz = cz;
+      const diff = Math.max(0, nx * LIGHT_DIR[0] + ny * LIGHT_DIR[1] + nz * LIGHT_DIR[2]);
+      const seed = Math.sin((k + 1) * 12.9898 + (b + 1) * 78.233) * 43758.5453, rnd = seed - Math.floor(seed);
+      const tint = TILE_TINTS[Math.floor(rnd * 997) % TILE_TINTS.length];
+      // 鏡なので、タイルごとに映り込みの明るさがばらつく。光の向き・縁の暗さ・ときどきのきらめきをかける
+      const twinkle = Math.pow(Math.max(0, Math.sin(now / 260 + rnd * 40)), 24) * 0.6;
+      const lit = (0.28 + 0.55 * rnd) * (0.35 + 0.75 * diff) * (0.45 + 0.55 * cz) + Math.pow(diff, 16) * 0.9 + twinkle * diff;
+      const col = tint.map(c => Math.min(255, Math.round(c * lit)));
+      // 4 隅を少し内側に寄せて、目地を見せる
+      const q = [P(lo0, la0), P(lo0 + dLon, la0), P(lo0 + dLon, la1), P(lo0, la1)];
+      const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+      lc.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
+      lc.beginPath();
+      q.forEach(([x, y], i) => { const xx = cx + (x - cx) * 0.86, yy = cy + (y - cy) * 0.86; i ? lc.lineTo(xx, yy) : lc.moveTo(xx, yy); });
+      lc.closePath(); lc.fill();
+    }
+  }
+  // 球全体の陰（右下ほど暗く）と、左上の照り
+  const sh = lc.createRadialGradient(BALL.x - R * 0.35, BALL.y - R * 0.4, R * 0.1, BALL.x, BALL.y, R * 1.05);
+  sh.addColorStop(0, "rgba(255,240,255,0.18)"); sh.addColorStop(0.55, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(10,0,25,0.55)");
+  lc.fillStyle = sh; lc.beginPath(); lc.arc(BALL.x, BALL.y, R, 0, Math.PI * 2); lc.fill();
+  lc.restore();
+}
+
+// ---- 曲を止めている間のドリンク: グラスの水滴が流れ落ち、ピンクの炭酸の泡がのぼり、氷の表面の光が揺れる ----
+// グラスの位置は room.png の絵に合わせた（左がコーラ、右がピンクの炭酸）
+const GLASSES = [
+  { x0: 16, x1: 100, y0: 722, y1: 905, ice: { x0: 26, x1: 96, y0: 736, y1: 802 } },
+  { x0: 104, x1: 184, y0: 700, y1: 880, ice: { x0: 112, x1: 178, y0: 702, y1: 772 }, fizz: { x0: 112, x1: 176, y0: 712, y1: 862 } },
+];
+const rand = (a, b) => a + Math.random() * (b - a);
+function newDrop(g, fresh) {
+  return { g, x: rand(g.x0 + 6, g.x1 - 6), y: fresh ? rand(g.y0 + 10, g.y1 - 40) : rand(g.y0 + 6, g.y0 + 60), sy: 0,
+           r: rand(1.6, 3.6), wait: rand(1, 6), v: 0, wob: rand(0, 6) };
+}
+const drops = GLASSES.flatMap(g => Array.from({ length: 9 }, () => newDrop(g, true)));
+drops.forEach(d => d.sy = d.y);
+const bubbles = Array.from({ length: 18 }, () => ({ x: 0, y: 0, v: 0, r: 0, life: -1 }));
+// グラスの動きは、テーブルの層の #drinks に描く（寄っている間もグラスと一緒に動く）
+const dc = document.getElementById("drinks").getContext("2d");
+function drawDrinks(dt, now, amt) {
+  if (amt <= 0.001) return;
+  dc.save();
+  dc.globalAlpha = amt;
+  // 氷の表面の光（ゆっくり揺れる）
+  for (const g of GLASSES) {
+    const i = g.ice, t = now / 1000;
+    const hx = i.x0 + (i.x1 - i.x0) * (0.5 + 0.35 * Math.sin(t * 0.7 + i.x0)), hy = i.y0 + (i.y1 - i.y0) * (0.45 + 0.3 * Math.sin(t * 0.53 + i.y0));
+    const gr = dc.createRadialGradient(hx, hy, 0, hx, hy, 18);
+    gr.addColorStop(0, `rgba(255,255,255,${0.22 + 0.12 * Math.sin(t * 1.7 + i.x0)})`); gr.addColorStop(1, "rgba(255,255,255,0)");
+    dc.globalCompositeOperation = "lighter"; dc.fillStyle = gr; dc.fillRect(hx - 18, hy - 18, 36, 36);
+  }
+  // 炭酸の泡（下から上へ。上で消える）
+  const f = GLASSES[1].fizz;
+  for (const b of bubbles) {
+    if (b.life < 0 || b.y < f.y0) { b.x = rand(f.x0, f.x1); b.y = rand(f.y1 - 20, f.y1); b.v = rand(18, 45); b.r = rand(0.8, 2); b.life = 0; }
+    b.y -= b.v * dt; b.x += Math.sin(now / 300 + b.v) * 0.15; b.life += dt;
+    dc.strokeStyle = "rgba(255,230,250,0.55)"; dc.lineWidth = 0.8;
+    dc.beginPath(); dc.arc(b.x, b.y, b.r, 0, Math.PI * 2); dc.stroke();
+  }
+  // グラスの水滴: しばらく止まってから、筋を残して流れ落ちる。下まで行ったら上のほうに新しく付く
+  dc.globalCompositeOperation = "source-over";
+  for (const d of drops) {
+    if (d.wait > 0) d.wait -= dt;
+    else { d.v = Math.min(26, d.v + 30 * dt); d.y += d.v * dt; d.x += Math.sin(now / 400 + d.wob) * 0.08; }
+    if (d.y > d.g.y1 - 4) { Object.assign(d, newDrop(d.g, false)); d.sy = d.y; continue; }
+    if (d.y - d.sy > 2) {   // 流れた筋
+      const tr = dc.createLinearGradient(0, d.sy, 0, d.y);
+      tr.addColorStop(0, "rgba(255,255,255,0)"); tr.addColorStop(1, "rgba(255,255,255,0.22)");
+      dc.fillStyle = tr; dc.fillRect(d.x - d.r * 0.35, d.sy, d.r * 0.7, d.y - d.sy);
+    }
+    dc.fillStyle = "rgba(255,255,255,0.32)"; dc.beginPath(); dc.ellipse(d.x, d.y, d.r * 0.8, d.r, 0, 0, Math.PI * 2); dc.fill();
+    dc.fillStyle = "rgba(255,255,255,0.85)"; dc.beginPath(); dc.arc(d.x - d.r * 0.3, d.y - d.r * 0.35, d.r * 0.3, 0, Math.PI * 2); dc.fill();
+  }
+  dc.restore();
+}
+
+// 1 秒かけて動かす（寄りと同じ時間・同じ緩急）。30fps で位置を送る
+function moveBucho(to) {
+  if (!link || buchoId == null || !buchoAt) return;
+  const from = { ...buchoAt }, t0 = performance.now(), my = ++buchoAnim;
+  const step = () => {
+    if (my !== buchoAnim) return;
+    const k = Math.min(1, (performance.now() - t0) / 1000), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    buchoAt = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
+    link.request("SetSceneItemTransform", { sceneName: SCENE, sceneItemId: buchoId, sceneItemTransform: { positionX: buchoAt.x, positionY: buchoAt.y } });
+    if (k < 1) setTimeout(step, 33);
+  };
+  step();
+}
+
+const st = { index: 0, guide: false, mode: "menu", playing: null, key: 0, autoReturn: true };   // mode: menu | playing | paused | ended。ガイドメロは既定でなし
+function drawMenu() {
+  const top = Math.max(0, Math.min(SONGS.length - ROWS, st.index - Math.floor(ROWS / 2)));
+  list.innerHTML = SONGS.slice(top, top + ROWS).map((s, k) =>
+    `<div class="row${top + k === st.index ? " sel" : ""}"><i>${String(top + k + 1).padStart(2, "0")}</i>${s.title}</div>`).join("");
+  document.getElementById("guide").textContent = st.guide ? "ガイドメロ あり" : "ガイドメロ なし";
+}
+
+// ---- YouTube（IFrame Player API） ----
+let player = null, apiReady = false;
+const tag = document.createElement("script"); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+function onYouTubeIframeAPIReady() { apiReady = true; }
+function play(index, guide) {
+  if (!apiReady) return;
+  const s = SONGS[index]; if (!s) return;
+  st.index = index; st.guide = guide; st.mode = "playing";
+  st.playing = { title: s.title, id: guide ? s.guide : s.noguide };
+  drawMenu();
+  setZoom(true);
+  if (!player) {
+    player = new YT.Player("yt", { videoId: st.playing.id,
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, iv_load_policy: 3, playsinline: 1, fs: 0 },
+      events: { onReady: e => e.target.playVideo(), onStateChange: onState, onError: e => { console.log("YouTube error", e.data); stop(); } } });
+  } else player.loadVideoById(st.playing.id);
+  playerBox.classList.add("on");
+  showLink(st.playing.id);
+  banner.textContent = `${s.title} / Vaundy`;
+  banner.classList.add("on"); setTimeout(() => banner.classList.remove("on"), 6000);
+  send();
+}
+// 右下に URL と QR コードを出す・消す
+const qrBox = document.getElementById("qr"), urlBox = document.getElementById("url");
+function showLink(id) {
+  qrBox.classList.toggle("on", !!id); urlBox.classList.toggle("on", !!id);
+  if (!id) return;
+  const url = "https://www.youtube.com/watch?v=" + id;
+  document.getElementById("urltext").textContent = url;
+  if (window.qrcode) {
+    const q = qrcode(0, "M"); q.addData(url); q.make();
+    qrBox.innerHTML = q.createImgTag(6, 0);
+  }
+}
+
+// ---- 多重録音の 8 トラックを画面の下に描く。トラック名・クリップの箱・今の再生位置の線 ----
+const trCanvas = document.getElementById("tracks"), tr = trCanvas.getContext("2d");
+let trData = null;   // パレットから届いたトラックの並び
+function drawTracks() {
+  const show = trData && st.mode !== "menu" && st.playing && trData.song === st.playing.title && trData.tracks.some(t => t.clips.length);
+  trCanvas.classList.toggle("on", !!show);
+  if (show) {
+    const W = trCanvas.width, H = trCanvas.height, NAME = 64, ROW = 21, TOP = 26, LW = W - NAME - 12;
+    const dur = player?.getDuration?.() || 1, now = player?.getCurrentTime?.() || 0;
+    // 表示範囲はパレットと同じ（拡大・縮小とスクロール。届いていなければ曲の全体）
+    const vs = trData.viewStart ?? 0, vl = trData.viewLen > 0 ? trData.viewLen : dur;
+    const X = t => NAME + (t - vs) / vl * LW;
+    const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+    tr.clearRect(0, 0, W, H);
+    tr.fillStyle = "rgba(10,6,24,.78)"; tr.strokeStyle = "#ff5a6e"; tr.lineWidth = 2;
+    tr.beginPath(); tr.roundRect(1, 1, W - 2, H - 2, 12); tr.fill(); tr.stroke();
+    tr.fillStyle = "#ff8a98"; tr.font = "600 14px 'Hiragino Sans', sans-serif"; tr.fillText("多重録音", 12, 18);
+    if (trData.zoomed) { tr.fillStyle = "#ffb3bd"; tr.font = "12px 'Hiragino Sans', sans-serif"; tr.textAlign = "right"; tr.fillText("拡大 " + mmss(vs) + "〜" + mmss(vs + vl), W - 12, 18); tr.textAlign = "left"; }
+    trData.tracks.slice(0, 8).forEach((t, i) => {
+      const y = TOP + i * ROW, x0 = NAME;
+      tr.fillStyle = i === trData.selected ? "rgba(255,255,255,.14)" : "rgba(255,255,255,.06)";
+      tr.fillRect(x0, y, LW, ROW - 3);
+      tr.fillStyle = t.muted ? "#777" : "#ddd"; tr.font = "12px 'Hiragino Sans', sans-serif";
+      tr.fillText(t.name.replace("トラック ", "TR ") + (t.muted ? " M" : ""), 10, y + 13);
+      for (const c of t.clips) {
+        const a = Math.max(x0, X(c.start)), b = Math.min(x0 + LW, Math.max(X(c.start + c.len), X(c.start) + 2));   // 範囲の外は切る
+        if (b <= a) continue;
+        tr.fillStyle = c.rec ? "#ff3b30" : (c.on && !t.muted ? "rgba(255,90,110,.85)" : "rgba(150,150,150,.5)");
+        tr.fillRect(a, y + 2, b - a, ROW - 7);
+      }
+    });
+    const px = X(now);
+    if (px >= NAME && px <= NAME + LW) { tr.fillStyle = "#fff"; tr.fillRect(px - 1, TOP - 4, 2, 8 * ROW + 2); }   // 範囲の外にあるときは出さない
+  }
+  requestAnimationFrame(drawTracks);
+}
+requestAnimationFrame(drawTracks);
+
+let endHold = 0;   // 終わりで止める操作の途中（この間の再生・終了の合図は、自分で起こしたものなので無視する。一時停止になったら終わり）
+function onState(e) {
+  if (endHold) {
+    if (e.data === YT.PlayerState.PAUSED || Date.now() > endHold) endHold = 0;
+    if (endHold || e.data === YT.PlayerState.PAUSED) return;
+  }
+  if (e.data === YT.PlayerState.ENDED) {
+    if (st.autoReturn) stop();
+    else if (st.mode !== "ended") {
+      // 戻らない: 寄ったまま、最後の絵で止める（YouTube の終わりの画面〔おすすめの動画〕を出さないよう、終わりの少し前に戻して一時停止）
+      st.mode = "ended"; endHold = Date.now() + 3000;
+      player.seekTo(Math.max(0, (player.getDuration?.() || 0) - 0.3), true); player.pauseVideo();
+      send();
+    }
+  }
+  else if (e.data === YT.PlayerState.PAUSED && st.mode === "playing") { st.mode = "paused"; send(); }
+  else if (e.data === YT.PlayerState.PLAYING && (st.mode === "paused" || st.mode === "ended")) { st.mode = "playing"; send(); }
+  pausedEl.classList.toggle("on", st.mode === "paused");
+}
+function stop() {
+  if (player) player.stopVideo();
+  st.mode = "menu"; st.playing = null;
+  playerBox.classList.remove("on"); banner.classList.remove("on"); pausedEl.classList.remove("on");
+  setZoom(false);
+  showLink(null);
+  drawMenu(); send();
+}
+function togglePause() {
+  if (!player || st.mode === "menu") return;
+  if (st.mode === "playing") player.pauseVideo();
+  else if (st.mode === "ended") { player.seekTo(0, true); player.playVideo(); }   // 終わって止まっているときは、もう一度最初から
+  else player.playVideo();
+}
+
+// ---- リモコンとのやりとり ----
+// つながったら部長の項目 ID を調べ、places.json の位置に戻しておく（前に寄ったまま読み込み直したときのため）
+// OBS とつなぐのは、OBS のブラウザソースの中で開いたときだけ（?link=1 で OBS の外でもつなぐ）。
+// 普通のブラウザで確認のために開いたページまで再生の合図を受けると、YouTube が二重に鳴るため（2026-11-04 に起きた）
+const LINK_OK = !!window.obsstudio || new URLSearchParams(location.search).get("link") === "1";
+const link = window.OBS_WS && LINK_OK ? obsLink(onCommand, async () => {
+  buchoId = (await link.request("GetSceneItemId", { sceneName: SCENE, sourceName: BUCHO })).sceneItemId ?? null;
+  if (buchoId == null) return;
+  let place = null;
+  try { place = (await (await fetch((ROOM.placesUrl || "places.json") + "?" + Date.now(), { cache: "no-store" })).json())[BUCHO]; } catch (e) { /* 下で OBS の今の位置を使う */ }
+  if (place && Number.isFinite(place.x) && Number.isFinite(place.y)) {
+    HOME = { x: place.x, y: place.y }; LEFT = { x: place.x + (place.left_dx ?? -420), y: place.y };
+    buchoAt = { ...(zoomed ? LEFT : HOME) };
+    link.request("SetSceneItemTransform", { sceneName: SCENE, sceneItemId: buchoId, sceneItemTransform: { positionX: buchoAt.x, positionY: buchoAt.y } });
+  } else {
+    const t = (await link.request("GetSceneItemTransform", { sceneName: SCENE, sceneItemId: buchoId })).sceneItemTransform;
+    if (!t) return;
+    HOME = { x: t.positionX, y: t.positionY }; LEFT = { x: HOME.x - 420, y: HOME.y }; buchoAt = { ...HOME };
+    console.warn("places.json を読めないので、OBS の今の位置を元の位置にする", HOME);
+  }
+}) : null;
+// モニタリングミキサーの表示: 歌っちゃ王パレットから {to: "utachaoh_mix", mic, kar（メーター 0〜1）, micDb（マイク音量）, karDb（カラオケ音量）, viaMixer,
+//   fxOn（マイクフィルタ）, fxName（エコー｜リバーブ）, fxDb（大きさ）, fxSec（長さ）} が 0.1 秒ごとに届く。
+// カラオケ中（寄っている間）だけ出し、2 秒届かなければ消す。viaMixer が false（ミキサーを通さない）のときは、カラオケの行を薄くする（カラオケ音量が効かないため）
+let mixAt = 0;
+const meterPct = v => Math.max(0, Math.min(100, (20 * Math.log10(Math.max(v, 1e-5)) + 60) / 60 * 100));   // -60〜0 dB を 0〜100%
+function showMix(d) {
+  mixAt = performance.now();
+  if (Array.isArray(d.spec)) { specT = d.spec; specAt = mixAt; }
+  if (typeof d.pitch === "number") { addPitch(d.pitch); if (d.pitch >= 0) voiceAt = mixAt; }
+  const set = (id, level, text, off) => {
+    const r = document.getElementById(id);
+    r.querySelector("i").style.width = meterPct(level) + "%"; r.querySelector(".val").textContent = text; r.classList.toggle("off", !!off);
+  };
+  const db = v => (v > 0 ? "+" : "") + (v ?? 0).toFixed(1) + " dB";
+  set("mixMic", d.mic || 0, db(d.micDb));
+  set("mixKar", d.kar || 0, db(d.karDb), d.viaMixer === false);
+  // フィルタ: 種類と、大きさ（-30〜+6 dB）・長さ（0〜4 秒）のバー。OFF の間は 3 行とも薄くする（値は出したまま）
+  document.getElementById("mix").classList.toggle("fxoff", !d.fxOn);
+  document.querySelector("#mixFx .fx").textContent = (d.fxName ?? "") + (d.fxOn ? "" : "（OFF）");
+  const bar = (id, pct, text) => { const r = document.getElementById(id); r.querySelector("i").style.width = Math.max(0, Math.min(100, pct)) + "%"; r.querySelector(".val").textContent = text; };
+  bar("mixFxDb", ((d.fxDb ?? -30) + 30) / 36 * 100, db(d.fxDb));
+  bar("mixFxSec", (d.fxSec ?? 0) / 4 * 100, (d.fxSec ?? 0).toFixed(1) + " 秒");
+}
+setInterval(() => {
+  const on = zoomed && performance.now() - mixAt < 2000, keyEl = document.getElementById("key");
+  document.getElementById("mix").classList.toggle("on", on);
+  document.getElementById("mix").style.right = (24 + keyEl.offsetWidth + 12) + "px";   // 「KEY 原曲キー」の札の左
+  pitchCv.classList.toggle("on", on);
+}, 250);
+// ---- 声の高さ: 上に今の音の名前、下にカラオケの採点画面のような四角い細長いバー（2026-11-06）----
+// 高さの範囲は 20 半音。ふだんは動かさず、声が上か下の端から 2 半音以内に来たときだけ、少しずつずらす
+// （前は今の高さを中心に、表示の中がいつも上下に動いたので、見づらかった）。
+// 測った高さを半音の段に当てはめ、同じ段が続く間は 1 本のバーとして右から左へ流す（右の端が今、4 秒分）。範囲の外の声は一番上・下の段に色を変えて出す
+const pitchCv = document.getElementById("pitch"), pg = pitchCv.getContext("2d");
+const NOTE_EN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], NOTE_JA = ["ド", "ド#", "レ", "レ#", "ミ", "ファ", "ファ#", "ソ", "ソ#", "ラ", "ラ#", "シ"];
+const noteName = m => { const k = Math.round(m), i = ((k % 12) + 12) % 12; return { en: NOTE_EN[i] + (Math.floor(k / 12) - 1), ja: NOTE_JA[i], cents: Math.round((m - k) * 100) }; };
+const P_ROWS = 20, P_EDGE = 2, P_SPAN = 4000;   // 20 半音、端から 2 半音、4 秒
+let pLo = 48, pLoTarget = 48;   // 一番下の段（はじめは C3〜G#4）
+let pitchHist = [];
+function addPitch(m) {
+  const now = performance.now();
+  pitchHist.push({ t: now, m: m >= 0 ? m : null });
+  while (pitchHist.length && now - pitchHist[0].t > P_SPAN + 200) pitchHist.shift();
+}
+function drawPitch() {
+  const W = pitchCv.width, H = pitchCv.height, TOP = 50, BOT = 10, LBL = 44, now = performance.now();
+  // 端に近づいたら、範囲の目標をずらす（ふだんは動かさない）。実際の範囲は目標へ少しずつ寄せる
+  const lastM = [...pitchHist].reverse().find(p => p.m !== null)?.m;
+  if (lastM !== undefined) {
+    if (lastM > pLoTarget + P_ROWS - 1 - P_EDGE) pLoTarget = Math.round(lastM) - (P_ROWS - 1 - P_EDGE);
+    else if (lastM < pLoTarget + P_EDGE) pLoTarget = Math.round(lastM) - P_EDGE;
+  }
+  pLo += (pLoTarget - pLo) * 0.06; if (Math.abs(pLoTarget - pLo) < 0.01) pLo = pLoTarget;
+  const P_LO = pLo, P_HI = pLo + P_ROWS - 1;
+  const rowH = (H - TOP - BOT) / P_ROWS, rowY = k => TOP + (P_HI - k) * rowH, X = t => W - 10 - (now - t) / P_SPAN * (W - LBL - 10);
+  pg.clearRect(0, 0, W, H);
+  pg.fillStyle = "#000a"; pg.strokeStyle = "#ffd23c"; pg.lineWidth = 2;
+  pg.beginPath(); pg.roundRect(1, 1, W - 2, H - 2, 12); pg.fill(); pg.stroke();
+  // 上: 今の音の名前
+  const last = pitchHist[pitchHist.length - 1];
+  pg.textBaseline = "middle"; pg.font = "700 16px 'Hiragino Sans', sans-serif"; pg.fillStyle = "#ffe08a"; pg.fillText("声の高さ", 14, 26);
+  if (last && last.m !== null) {
+    const n = noteName(last.m);
+    pg.font = "800 30px 'Hiragino Sans', sans-serif"; pg.fillStyle = "#fff"; pg.fillText(n.en, 100, 27);
+    pg.font = "700 20px 'Hiragino Sans', sans-serif"; pg.fillStyle = "#ffe08a"; pg.fillText(n.ja, 174, 28);
+    pg.font = "600 16px 'Hiragino Sans', sans-serif"; pg.fillStyle = Math.abs(n.cents) <= 15 ? "#3ddc84" : "#ffb15c";
+    pg.textAlign = "right"; pg.fillText((n.cents > 0 ? "+" : "") + n.cents + "¢", W - 14, 28); pg.textAlign = "left";
+  } else { pg.font = "600 16px 'Hiragino Sans', sans-serif"; pg.fillStyle = "#ffffff88"; pg.fillText("―", 100, 27); }
+  // 段: 白鍵の段はうすく塗り分け、C の段に名前
+  pg.save(); pg.beginPath(); pg.rect(0, TOP, W, H - TOP - BOT); pg.clip();   // ずらしている途中に、範囲の外の段を描かない
+  for (let k = Math.floor(P_LO) - 1; k <= Math.ceil(P_HI) + 1; k++) {
+    const i = ((k % 12) + 12) % 12, y = rowY(k);
+    if (![1, 3, 6, 8, 10].includes(i)) { pg.fillStyle = "#ffffff0c"; pg.fillRect(LBL, y, W - LBL - 10, rowH); }
+    if (i === 0) {
+      pg.fillStyle = "#ffffff40"; pg.fillRect(LBL, y + rowH, W - LBL - 10, 1);
+      pg.font = "11px 'Hiragino Sans', sans-serif"; pg.fillStyle = "#fff"; pg.fillText("C" + (Math.floor(k / 12) - 1), 12, y + rowH / 2);
+    }
+  }
+  // バー: 同じ段が続く間をまとめて、角を少し丸めた四角で描く
+  let seg = null;
+  const flush = () => {
+    if (!seg) return;
+    const x0 = Math.max(LBL, X(seg.t0)), x1 = Math.min(W - 10, X(seg.t1) + 3);
+    if (x1 > x0) {
+      pg.fillStyle = seg.out ? "#ff7a59" : "#ffd23c"; pg.shadowColor = pg.fillStyle; pg.shadowBlur = 6;
+      pg.beginPath(); pg.roundRect(x0, rowY(seg.k) + 1, x1 - x0, Math.max(2, rowH - 2), 2); pg.fill(); pg.shadowBlur = 0;
+    }
+    seg = null;
+  };
+  for (const p of pitchHist) {
+    if (p.m === null) { flush(); continue; }
+    const raw = Math.round(p.m), k = Math.min(Math.round(P_HI), Math.max(Math.round(P_LO), raw)), out = raw !== k;
+    if (seg && seg.k === k && p.t - seg.t1 < 150) seg.t1 = p.t;
+    else { flush(); seg = { k, out, t0: p.t, t1: p.t }; }
+  }
+  flush();
+  pg.restore();
+  requestAnimationFrame(drawPitch);
+}
+requestAnimationFrame(drawPitch);
+// ---- 声がとぎれたら、放送休止のカラーバーと「ピー」音（2026-11-29 仕様変更。旧: 歌詞の帯のすりガラス） ----
+// 曲を出している間（一時停止・終わりで止めている間も歌詞が見えるので含む）、人の声が 3 秒とぎれたら、画面全体をカラーバーにし、歌っちゃ王の音を消して 1 kHz の音だけにする。
+// 人の声: 歌っちゃ王パレットが送る pitch（マイクの生の声から YIN で取った高さ。-45 dBFS より小さい音や、高さのない雑音は -1）が取れたこと。
+// パレットが動いていない（pitch が届かない）ときも、声がないものとして切り替える。流し始めは、そこから 3 秒数える
+const BAR_GAP = 3000, barsEl = document.getElementById("bars");
+const BEEP_HZ = 1000, BEEP_GAIN = 0.1;   // 0.1 ＝ -20 dBFS。放送休止の音は小さめ
+let voiceAt = 0, playAt = 0, silentOn = false, actx = null, beepOsc = null, beepGain = null;
+function beep(on) {
+  try {
+    if (on) {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+      if (beepOsc) return;
+      beepOsc = actx.createOscillator(); beepGain = actx.createGain();
+      beepOsc.type = "sine"; beepOsc.frequency.value = BEEP_HZ;
+      beepGain.gain.setValueAtTime(0, actx.currentTime); beepGain.gain.linearRampToValueAtTime(BEEP_GAIN, actx.currentTime + 0.02);
+      beepOsc.connect(beepGain).connect(actx.destination); beepOsc.start();
+    } else if (beepOsc) {
+      const o = beepOsc, g = beepGain; beepOsc = beepGain = null;
+      g.gain.cancelScheduledValues(actx.currentTime); g.gain.setValueAtTime(g.gain.value, actx.currentTime); g.gain.linearRampToValueAtTime(0, actx.currentTime + 0.02);
+      o.stop(actx.currentTime + 0.05);
+    }
+  } catch (e) { console.warn("beep", e); }
+}
+function setSilent(on) {
+  silentOn = on;
+  barsEl.classList.toggle("on", on);
+  try { if (player) { if (on) player.mute?.(); else player.unMute?.(); } } catch (e) {}
+  beep(on);
+}
+// 歌い出し（ガイドメロディーが入る時間〔秒〕。曲名 → 秒）。ここまでは前奏として、元の映像と音のまま（マイクチェックをしない）。
+// ここから、声がなければ（BAR_GAP 秒たつと）カラーバーと「ピー」音に切り替える。曲が載っていなければ、再生の最初から調べる
+// 測り方: ガイドあり・ガイドなしの 2 本を OBS で流し、OBS の音声メーターの差を、音の立ち上がりを合わせて比べる。ガイドメロが入るところで、ガイドありだけ音が大きくなる（2026-11-29）
+const VOCAL_START = {
+  "怪獣の花唄": 6.0,   // 立ち上がりから約 6.0 秒（5.5 秒までは差 ±1 dB、6.0 秒でガイドあり -31 dB・なし -66 dB）。±0.25 秒。make_songs.py が songs.js を書き直しても消えないよう、ここに置く
+};
+let barsOff = false, armedAt = 0;   // barsOff: {to:"utachaoh", cmd:"bars", on:false} でマイクチェックを止める（試験・撮影用）
+function barsTick() {
+  const now = performance.now();
+  if (st.mode === "menu") { playAt = 0; armedAt = 0; } else if (!playAt) playAt = now;
+  const vs = (st.playing && VOCAL_START[st.playing.title]) || 0;
+  const t = (player && player.getCurrentTime && st.mode !== "menu") ? (player.getCurrentTime() || 0) : 0;
+  const armed = st.mode !== "menu" && !barsOff && t >= vs;   // 歌い出しを過ぎたら、マイクチェックを始める
+  if (armed && !armedAt) armedAt = now; else if (!armed) armedAt = 0;
+  const on = armed && now - Math.max(voiceAt, armedAt) > BAR_GAP;   // 歌い出しから BAR_GAP 秒、声がなければ切り替える
+  if (on !== silentOn) setSilent(on);
+}
+setInterval(barsTick, 100);
+// ?bardemo=1（旧 ?frostdemo=1 も同じ）: 見た目の確認用。1 曲目を流し、声が来ないので 3 秒後にカラーバーと「ピー」音になる（OBS につながないので、普通のブラウザで開いてよい。音は、ブラウザが許すときだけ出る）
+if (["bardemo", "frostdemo"].some(k => new URLSearchParams(location.search).get(k) === "1")) {
+  const t = setInterval(() => { if (apiReady) { clearInterval(t); play(0, false); } }, 200);
+  // &voice=1: 声が入っているつもりにする（カラーバーが出ないことの確認用）
+  if (new URLSearchParams(location.search).get("voice") === "1") setInterval(() => { voiceAt = performance.now(); }, 200);
+}
+// ?mixdemo=1: 見た目の確認用。寄った画面にして、見本の値を出し続ける
+if (new URLSearchParams(location.search).get("mixdemo") === "1") {
+  document.head.insertAdjacentHTML("beforeend", "<style>* { transition: none !important; }</style>");   // 見本では、寄りや出方の動きを切って、すぐ最後の形にする
+  setTimeout(() => setZoom(true), 300);
+  document.getElementById("key").classList.add("on");
+  let ph = 0; setInterval(() => { ph += 0.05; addPitch(64 + 2.5 * Math.sin(ph * 1.3) + 0.3 * Math.sin(ph * 9)); }, 50);
+  setInterval(() => showMix({ mic: 0.35, kar: 0.12, micDb: 5.3, karDb: -4, viaMixer: true, fxOn: true, fxName: "エコー", fxDb: -10, fxSec: 1.0 }), 100);
+}
+function onCommand(d) {
+  if (d && d.to === "utachaoh_mix") { showMix(d); return; }
+  if (!d || d.to !== "utachaoh") return;
+  if (d.cmd === "select") { st.index = Math.max(0, Math.min(SONGS.length - 1, d.index | 0)); if (typeof d.guide === "boolean") st.guide = d.guide; drawMenu(); send(); }
+  else if (d.cmd === "play") play(d.index ?? st.index, d.guide ?? st.guide);
+  else if (d.cmd === "pause") togglePause();
+  else if (d.cmd === "seek" && player && st.mode !== "menu") { player.seekTo(Math.max(0, +d.time || 0), true); send(); }
+  else if (d.cmd === "stop") stop();
+  else if (d.cmd === "bars") { barsOff = d.on === false; }
+  else if (d.cmd === "hello") send();
+  else if (d.cmd === "autoReturn") { st.autoReturn = d.on !== false; send(); }
+  else if (d.cmd === "tracks") trData = d;
+  else if (d.cmd === "key") {
+    st.key = Math.max(-6, Math.min(6, d.key | 0));
+    // DAM のように、元動画のキー（歌っちゃ王の動画はどれも原曲キー）と、そこから何半音変えているかを並べて出す
+    const el = document.getElementById("key");
+    el.querySelector("b").textContent = st.key === 0 ? "原曲キー" : (st.key > 0 ? "♯" : "♭") + Math.abs(st.key);
+    el.querySelector("em").textContent = st.key === 0 ? "元動画のまま" : "原曲キーから " + (st.key > 0 ? "+" : "−") + Math.abs(st.key);
+    el.classList.toggle("up", st.key > 0); el.classList.toggle("down", st.key < 0);
+    send();
+  }
+}
+function send() {
+  if (!link) return;
+  const t = player && st.mode !== "menu" ? { time: player.getCurrentTime?.() || 0, duration: player.getDuration?.() || 0 } : {};
+  const keyEl = document.getElementById("key");
+  keyEl.classList.toggle("on", st.mode !== "menu");
+  link.broadcast({ from: "utachaoh_tv", index: st.index, guide: st.guide, mode: st.mode, key: st.key, autoReturn: st.autoReturn, title: st.playing?.title || "",
+                   url: st.playing ? "https://www.youtube.com/watch?v=" + st.playing.id : "", ...t });
+}
+setInterval(() => { if (st.mode !== "menu") send(); }, 250);   // 多重録音で再生位置を細かく合わせるため 0.25 秒ごと
+drawMenu();
+</script>
+</body>
+</html>
