@@ -17,8 +17,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>OBS の伴奏を取り込み、耳返しの音を OBS に渡すために使います。</string>
-<key>NSMicrophoneUsageDescription</key><string>マイクの声に響きをかけて、イヤホンに返すために使います。</string>
+<key>NSAudioCaptureUsageDescription</key><string>OBS の伴奏を取り込み、モニタリングの音を OBS に渡すために使います。</string>
+<key>NSMicrophoneUsageDescription</key><string>マイクの声に響きをかけて、イヤホンで聞けるようにするために使います。</string>
 </dict></plist>
 PLIST
 codesign --force --sign "${SIGN_ID:--}" "$APP"

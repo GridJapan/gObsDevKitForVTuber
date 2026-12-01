@@ -34,7 +34,7 @@
 ## 使い方
 
 1. `config.example.js` を `config.js` という名前で写し、OBS の WebSocket のパスワードと、場面の名前を書く
-2. OBS に、場面（初期値 `ルーム_歌っちゃ王練習部屋`）とブラウザソース（初期値 `背景 歌っちゃ王練習部屋`、1920x1080、この `index.html`）を作る。伴奏のフィルターと「耳返しミックス」まで一緒に作るなら [../setup_obs.py](../setup_obs.py)（手順は [../作り方.md](../作り方.md)）。ページだけなら [kit/add_to_obs.py](../../kit/add_to_obs.py) でも作れる:
+2. OBS に、場面（初期値 `ルーム_歌っちゃ王練習部屋`）とブラウザソース（初期値 `背景 歌っちゃ王練習部屋`、1920x1080、この `index.html`）を作る。伴奏のフィルターと「モニタリングミックス」まで一緒に作るなら [../setup_obs.py](../setup_obs.py)（手順は [../作り方.md](../作り方.md)）。ページだけなら [kit/add_to_obs.py](../../kit/add_to_obs.py) でも作れる:
 
 ```bash
 OBS_WS_PASSWORD='決めたパスワード' uvx --with obsws-python python kit/add_to_obs.py カラオケ歌っちゃ王の部屋/room/index.html --scene ルーム_歌っちゃ王練習部屋 --source "背景 歌っちゃ王練習部屋"

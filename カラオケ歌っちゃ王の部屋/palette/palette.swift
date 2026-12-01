@@ -6,38 +6,38 @@
 // 歌っちゃ王パレット: ルーム_歌っちゃ王練習部屋 で歌うための道具を 1 つにまとめた小窓。OBS とは別の窓で、普通の窓の重なり（OBS を前に出したときは OBS の上に出る）。押しても他の窓のフォーカスを奪わない。
 //   停止中BGM（茶）   : カラオケを止めている間（選曲画面）に小さく流す BGM（OBS のソース「BGM 歌っちゃ王」、../bgm_utachaoh/）の大きさのスライダー（そのソースのフェーダー）と、流れている曲名。
 //                      「BGM 再生」（既定は ON。覚える）を外すと、選曲画面でも流さない。BGM のページへ {to: "utachaoh_bgm", cmd: "enable", on} を、問い合わせのたび（約 1 秒ごと）に送る
-// 窓は OBS で ルーム_歌っちゃ王練習部屋 を表示している間だけ出し、ほかのシーンでは隠す（アプリは動いたまま。ただしミキサーはこの部屋の間だけ動かす。2026-11-06 に変えた。前は部屋の外でも声を耳に返していた）。OBS の start_obs.command で一緒に起動する。
+// 窓は OBS で ルーム_歌っちゃ王練習部屋 を表示している間だけ出し、ほかのシーンでは隠す（アプリは動いたまま。ただしミキサーはこの部屋の間だけ動かす。2026-11-06 に変えた。前は部屋の外でも声を耳に届けていた）。OBS の start_obs.command で一緒に起動する。
 // 枠ごとにふちの色を変えている:
 //   曲を選ぶ（桃）    : 歌っちゃ王の Vaundy の曲の一覧（../bg_utachaoh/songs.json）。クリックでテレビのカーソルが動き、ダブルクリックで流す
 //   操作（橙）        : 再生・一時停止・停止、ガイドメロのあり・なし、この部屋を表示、動画の URL をコピー
 //   再生位置（黄緑）  : 流している曲の再生位置のスライダー
-//   モニタリングミキサー（青緑。旧名 耳返しミキサー）: 伴奏＋声＋響き（カラオケエコーかリバーブ）を、選んだ機器（本体スピーカー・本体イヤホン・CalDigit）にすぐ返す。音量は「マイク音量」「カラオケ音量」（2026-11-05 に「モニタリング音声」「伴奏の大きさ」から改名。メーターも「マイク」「カラオケ」）。OBS の歌っちゃ王の部屋にも、カラオケ中だけ小さく出す（../bg_utachaoh/ の #mix）。声はいつも返す（声 ON/OFF のボタンは 2026-11-05 に廃止）。
-//                       「モニタリングミキサーの調整で配信する」（旧名: 配信モード）が ON なら、配信用の音を「耳返しミックス」として OBS に渡す（声と伴奏のバランスは耳と同じ）
+//   モニタリングミキサー（青緑）: 伴奏＋声＋響き（カラオケエコーかリバーブ）を、選んだ機器（本体スピーカー・本体イヤホン・CalDigit）にすぐ出す。音量は「マイク音量」「カラオケ音量」（2026-11-05 に「モニタリング音声」「伴奏の大きさ」から改名。メーターも「マイク」「カラオケ」）。OBS の歌っちゃ王の部屋にも、カラオケ中だけ小さく出す（../bg_utachaoh/ の #mix）。声はいつも耳に届ける（声 ON/OFF のボタンは 2026-11-05 に廃止）。
+//                       「モニタリングミキサーの調整で配信する」（旧名: 配信モード）が ON なら、配信用の音を「モニタリングミックス」として OBS に渡す（声と伴奏のバランスは耳と同じ）
 //   カラオケモニタ出力（紫）: OBS のモニター音声の出力先と、その機器の音量（つまみ）
-//   キー（黄）        : 伴奏の高さを半音ずつ -6〜+6 で変える（耳返しミキサーの中で AUNewTimePitch を使う。配信モードの耳返しと配信に効く）。曲を流し始めるたびに原曲キーに戻る
+//   キー（黄）        : 伴奏の高さを半音ずつ -6〜+6 で変える（モニタリングミキサーの中で AUNewTimePitch を使う。配信モードのモニタリングと配信に効く）。曲を流し始めるたびに原曲キーに戻る
 //   多重録音（赤）    : 録音は曲を再生している間だけ。トラックの操作は、止めていても「曲を選ぶ」で選んでいる曲についてできる。OBS の画面にも簡単な形で出す。Cubase のように 8 トラックのレーンを並べ、録った部分（クリップ）を曲の位置どおりに波形付きで描く。
 //                       「● 録音」を押した位置から、もう一度押す（「■ 録音を止める」に変わる）までを、選んだトラックに新しいクリップとして録る（同じトラックに何回でも重ねて録れる）。
 //                       曲を流すとクリップが同じ位置で鳴る（耳にも配信にも入る）。クリップを長押しすると試し聴き（鳴らし終えた部分が明るくなり、今の位置に黄色い縦線）。トラックごとに音量・ミュート・並べ替え（名前の札を上下にドラッグ）・空にする、クリップごとに音量・再生 ON/OFF・消す。
 //                       時間の長さは選んでいる曲の長さ（少し長めに表示し、曲の終わりより後ろは濃い黒）。レーンと目盛りの上でホイールを回すと拡大（2 秒まで）・縮小（曲の全体まで）、拡大したらレーンの下の横スクロールバーで左右に動かす。枠は右の端で幅を変えられる。曲ごとに ~/Library/Application Support/utachaoh/tracks/<曲名>/ に保存する
 // テレビとは obs-websocket の BroadcastCustomEvent でやりとりする（{to: "utachaoh", cmd} を送り、{from: "utachaoh_tv"} を受ける）。
 // モニターの出力先は ../monitor_output/target.txt に書き、OBS の Lua スクリプト（monitor_device.lua）が反映する。
-// もとは別々の小窓（utachaoh_remote・earmix・monitor_output）だった。macOS の録音・マイクの許可を引き継ぐため、識別名は耳返しミキサーと同じ jp.gridjapan.earmix にしている。
+// もとは別々の小窓（utachaoh_remote・earmix・monitor_output）だった。macOS の録音・マイクの許可を引き継ぐため、識別名はモニタリングミキサーと同じ jp.gridjapan.earmix にしている。
 //
-// 耳返しミキサーのしくみ（遅れは数 ms〜十数 ms）:
-//   1. 伴奏: OBS の「背景 歌っちゃ王練習部屋」の音だけを取り込む。OBS ではこのソースに Audio Monitor のフィルタ「耳返しへ」を付けて音を Yeti Nano の出力
+// モニタリングミキサーのしくみ（遅れは数 ms〜十数 ms）:
+//   1. 伴奏: OBS の「背景 歌っちゃ王練習部屋」の音だけを取り込む。OBS ではこのソースに Audio Monitor のフィルタ「モニタリングへ」を付けて音を Yeti Nano の出力
 //      （何もつないでいないイヤホン端子）へ送り、それを「OBS から Yeti へ出る音」だけを拾うプロセスタップで取り込む（Yeti からは鳴らさない）。
 //      JOYSOUND・ブラウザの YouTube などは入れない。Mac 全体の設定には触れない
 //      声を拾うマイクは、汎用パレットで選ぶ Yeti か HORI（../mic_select.txt。2026-11-05）。HORI は入力しかないので、上の通り道と下の配信用の音の通り道には、
 //      どちらのときも Yeti の出力を使う（HORI のときも Yeti は挿したままにする）
 //   2. 声: 「マイクフィルタ」（既定は OFF）を入れると、声に響きをかける。種類はカラオケエコー（既定）・リバーブ（Freeverb）。量は dB、長さは秒で出す。歌っちゃ王の部屋の外では、選んだ種類はそのままで効かせない（2026-11-05）
 //   3. 1 と 2 を混ぜて、聞く機器（Mac 本体スピーカー・Mac 本体イヤホン・CalDigit。枠の一番上のポップアップで選ぶ）へ出す。
-//      本体スピーカーはオープンマイク（イヤホンなしでスピーカーから返す）の実験用（2026-11-05）。ハウリングに気をつける。Yeti・イヤホン・伴奏のタップをまとめた集約機器（アプリの中だけで使う）を作り、32 サンプル（0.67ms）ずつ処理する（2026-11-04 に 64 から縮めた）
+//      本体スピーカーはオープンマイク（イヤホンなしでスピーカーで鳴らす）の実験用（2026-11-05）。ハウリングに気をつける。Yeti・イヤホン・伴奏のタップをまとめた集約機器（アプリの中だけで使う）を作り、32 サンプル（0.67ms）ずつ処理する（2026-11-04 に 64 から縮めた）
 //   4. 配信用の音は耳の音とは別に混ぜ（声＝OBS の「マイク」のフェーダー、伴奏＝「背景 歌っちゃ王練習部屋」のフェーダー。リバーブとクリップは耳と同じ。試し聴きは耳だけ）、
-//      集約機器の中の Yeti の出力（何もつないでいない端子）へ書く。それだけをプロセスタップで取り出し、入力機器「耳返しミックス」として OBS に見せる。
+//      集約機器の中の Yeti の出力（何もつないでいない端子）へ書く。それだけをプロセスタップで取り出し、入力機器「モニタリングミックス」として OBS に見せる。
 //      タップは必ず「消音しない」で作る（消音で作ると、Yeti の出力だけに絞っても、このアプリの音がイヤホンから出なくなる）。
-//      耳へ出す音は取らないので、耳返しの音量は配信に効かない（2026-11-05 に分けた。それまでは耳の音をそのまま配信していた）。起動時に古いタップを掃除し、終了の合図を受けたら消す
+//      耳へ出す音は取らないので、モニタリングの音量は配信に効かない（2026-11-05 に分けた。それまでは耳の音をそのまま配信していた）。起動時に古いタップを掃除し、終了の合図を受けたら消す
 //   5. 配信モードの間は OBS を切り替える（ミュートは使わず、トラック 1 のオン・オフで）: 「マイク」と「マイク エコー1〜3」は配信に乗せない（口パク用にメーターは残す）、
-//      「背景 歌っちゃ王練習部屋」は配信に直接乗せず（トラック 1 を外し、モニターなし、同期オフセット 0、フィルタ「耳返しへ」を有効）、「耳返しミックス」を配信に乗せる（トラック 1）。
+//      「背景 歌っちゃ王練習部屋」は配信に直接乗せず（トラック 1 を外し、モニターなし、同期オフセット 0、フィルタ「モニタリングへ」を有効）、「モニタリングミックス」を配信に乗せる（トラック 1）。
 //      終了すると元に戻す。MacBook 本体イヤホンが挿されていないときは止め、配信モードも切る（スピーカーから鳴らすとハウリングするため）
 import Accelerate
 import AppKit
@@ -54,9 +54,9 @@ func log(_ s: String) {
 
 let RATE = 48000.0
 let FRAMES: UInt32 = 32    // 1 回に処理するサンプル数（小さいほど遅れが少ない。音質は変わらず、間に合わないと途切れる）
-let MIX_UID = "jp.gridjapan.earmix.mix"   // OBS に見せる入力機器「耳返しミックス」の UID（毎回同じなので OBS は自動でつなぎ直す）
-let MIX_NAME = "耳返しミックス"
-let MIX_DEVICE_NAME = "耳返しミックス（OBS 専用）"   // ブラウザや Meet のマイクの一覧にも出るので、選び間違えないよう名前に書く
+let MIX_UID = "jp.gridjapan.earmix.mix"   // OBS に見せる入力機器「モニタリングミックス」の UID（毎回同じなので OBS は自動でつなぎ直す）
+let MIX_NAME = "モニタリングミックス"
+let MIX_DEVICE_NAME = "モニタリングミックス（OBS 専用）"   // ブラウザや Meet のマイクの一覧にも出るので、選び間違えないよう名前に書く
 // ---- 設定（公開版で足した）: パレットの .app と同じフォルダの config.json。ない項目は、作者の環境の値（右の初期値） ----
 struct Config: Decodable {
     var obsUrl: String?            // obs-websocket の接続先
@@ -83,7 +83,7 @@ struct Config: Decodable {
 }
 let CFG = Config.load()
 let MIC_NAME = CFG.micName ?? "Yeti", ALT_MIC_UID = CFG.altMicUid ?? "HORI", DOCK_NAME = CFG.dockOutputName ?? "CalDigit"
-let BACKING = CFG.backingSource ?? "背景 歌っちゃ王練習部屋", BACKING_FILTER = CFG.backingFilter ?? "耳返しへ"
+let BACKING = CFG.backingSource ?? "背景 歌っちゃ王練習部屋", BACKING_FILTER = CFG.backingFilter ?? "モニタリングへ"
 let BGM = CFG.bgmSource ?? "BGM 歌っちゃ王"   // カラオケを止めている間に流す BGM のソース（../obs_add_bgm_utachaoh.py）
 let BACKING_OFFSET = 110   // 配信モードを切ったときに戻す同期オフセット（ms）
 let BACKING_MONITOR_OFF = "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT"   // 配信モードを切ったときに戻す伴奏のモニター（JOYSOUND パレットは NONE。ほかのコードは両パレットで同一）
@@ -97,10 +97,10 @@ let EARS: [(key: String, title: String, missing: String)] = [
     ("macbook", "Mac 本体イヤホン", "Mac 本体イヤホンが挿されていません"),
     ("caldigit", DOCK_NAME, "\(DOCK_NAME) が見つかりません"),   // 公開版: 名前は config.json の dockOutputName
 ]
-// 耳返しの声にかける響きの種類（defaults の fx に key を覚える）
+// モニタリングの声にかける響きの種類（defaults の fx に key を覚える）
 let FX: [(key: String, title: String)] = [("echo", "エコー"), ("reverb", "リバーブ")]
 // 種類ごとの一般的な値（リセットの値。初めて使うときもこの値から）: 大きさ（dB）と長さ（秒。響きが 60 dB 下がるまで）
-//   エコー: -10 dB、1.0 秒（返りが 3〜4 回）。リバーブ: -12 dB、1.5 秒
+//   エコー: -10 dB、1.0 秒（こだまが 3〜4 回）。リバーブ: -12 dB、1.5 秒
 let FX_DEFAULTS: [String: (wetDb: Double, sec: Double)] = ["echo": (-10, 1.0), "reverb": (-12, 1.5)]
 // 長さ（秒）から、響きの中のくり返しの強さを決める。60 dB 下がるまでの時間 = 1 回の遅れ × 3 ÷ (-log10 強さ)
 //   エコーは 1 回の遅れが平均 0.09 秒（2026-11-06 に 0.1525 秒から縮めた）、リバーブ（Freeverb のくし形フィルタ）は平均 約 0.03125 秒
@@ -150,7 +150,7 @@ final class Reverb {
 }
 
 // ---- 配信の音の周波数分析（タブレットの棒用。2026-11-06） ----
-// 配信に渡す音（耳返しミックス）の直近 1024 サンプルを FFT し、60 Hz〜12 kHz を対数で 18 本の帯に分けて、各帯の大きさ（0〜1）を返す。
+// 配信に渡す音（モニタリングミックス）の直近 1024 サンプルを FFT し、60 Hz〜12 kHz を対数で 18 本の帯に分けて、各帯の大きさ（0〜1）を求める。
 // 0 dBFS のサイン波が 57.8 dB になる（試験で測った値）ので、そこを 0 dB とし、-60〜-10 dB を 0〜1 に割り当てる
 final class Spectrum {
     static let N = 1024, BANDS = 18
@@ -182,7 +182,7 @@ final class Spectrum {
 }
 
 // ---- 声の高さ（OBS の音の高さの表示用。2026-11-06） ----
-// マイクの生の声（響きや音量をかける前）の直近 2048 サンプルから、YIN で基本の周波数を求め、MIDI の音の番号（69 = A4 = 440 Hz）で返す。
+// マイクの生の声（響きや音量をかける前）の直近 2048 サンプルから、YIN で基本の周波数を求め、MIDI の音の番号（69 = A4 = 440 Hz）で出す。
 // 70〜1000 Hz を探す。声が小さい（-45 dBFS より下）か、はっきりした高さがないときは nil
 final class PitchDetector {
     static let W = 1024, MIN_TAU = Int(RATE / 1000), MAX_TAU = Int(RATE / 70)
@@ -217,9 +217,9 @@ final class PitchDetector {
 }
 
 // ---- カラオケエコー（2026-11-05） ----
-// カラオケの「エコー」: 少し遅れた声（左 80 ms・右 100 ms）が、だんだん小さく、こもりながら何回か返ってくる。
-// 2026-11-06 に、遅れを 140/165 ms から 80/100 ms に縮めた（1 回目の返りが遅くて、エコーの開始が遅く聞こえた。echoFeedback の平均の遅れも 0.09 秒に合わせた）。
-// 返す音は、高い音を 3.5 kHz あたりから、低い音を 150 Hz あたりから削って、くり返すたびに丸くする（Freeverb のリバーブはざらざらに聞こえたため）。
+// カラオケの「エコー」: 少し遅れた声（左 80 ms・右 100 ms）が、だんだん小さく、こもりながら何回か聞こえる（こだま）。
+// 2026-11-06 に、遅れを 140/165 ms から 80/100 ms に縮めた（1 回目のこだまが遅くて、エコーの開始が遅く聞こえた。echoFeedback の平均の遅れも 0.09 秒に合わせた）。
+// 重ねる音は、高い音を 3.5 kHz あたりから、低い音を 150 Hz あたりから削って、くり返すたびに丸くする（Freeverb のリバーブはざらざらに聞こえたため）。
 // fb はくり返しの強さ（0.15〜0.6。「響きの長さ」のスライダーで決める）
 final class Echo {
     let n: Int, bufL: UnsafeMutablePointer<Float>, bufR: UnsafeMutablePointer<Float>
@@ -235,7 +235,7 @@ final class Echo {
     @inline(__always) private func tone(_ y: Float, _ lp: inout Float, _ lo: inout Float) -> Float {
         lp += a * (y - lp); lo += b * (lp - lo); return lp - lo
     }
-    // 左右を同時に回す（左の返りを少し右にも混ぜて、広がりを出す）
+    // 左右を同時に回す（左のこだまを少し右にも混ぜて、広がりを出す）
     @inline(__always) func run(_ xl: Float, _ xr: Float) -> (Float, Float) {
         let yl = tone(bufL[(iL + n - dL) % n], &lpL, &loL), yr = tone(bufR[(iR + n - dR) % n], &lpR, &loR)
         bufL[iL] = xl + yl * fb; bufR[iR] = xr + (yr * 0.8 + yl * 0.2) * fb
@@ -509,7 +509,7 @@ final class KeyShifter {
 }
 
 // ミキサー本体の 1 回分の組み立て（集約機器・伴奏のタップ・音の処理）。作り直すときは、今のエンジンを鳴らしたまま新しいエンジンを作り、
-// 新しいほうが動き出してから切り替える（先に作ってから切り替える。消してから作ると、その間は耳返しも配信の声も途切れた。2026-11-05、曲の頭で一瞬無音）
+// 新しいほうが動き出してから切り替える（先に作ってから切り替える。消してから作ると、その間はモニタリングも配信の声も途切れた。2026-11-05、曲の頭で一瞬無音）
 final class Engine {
     let id: Int, born = Date()
     var agg = AudioObjectID(kAudioObjectUnknown), tap = AudioObjectID(kAudioObjectUnknown), proc: AudioDeviceIOProcID?
@@ -549,8 +549,8 @@ final class Mixer {
     var recComp: Double = 0.008    // 録音のずれ補正（秒）。耳に届くまでの遅れと、声が入るまでの遅れの分だけ前にずらして録る（latencyMs から自動で決める）
     let lock = NSLock()            // playClips と recClip を入れ替えるとき（音の処理はロックが取れなければクリップを飛ばす）
     let reverb = Reverb()
-    // 配信用の音（耳返しミックス）は、耳の音とは別のバッファに混ぜる。声と伴奏の大きさ・響き・クリップは耳と同じ（試し聴きだけは耳だけ）
-    // 配信用の声と伴奏の大きさ。耳返しと同じ「モニタリング音声」「伴奏の大きさ」の値を入れる（耳で聞いたバランスのまま配信に出す）。
+    // 配信用の音（モニタリングミックス）は、耳の音とは別のバッファに混ぜる。声と伴奏の大きさ・響き・クリップは耳と同じ（試し聴きだけは耳だけ）
+    // 配信用の声と伴奏の大きさ。モニタリングと同じ「モニタリング音声」「伴奏の大きさ」の値を入れる（耳で聞いたバランスのまま配信に出す）。
     // 2026-11-05 の昼は OBS のフェーダーから読んで耳と配信を分けていたが、「モニタリングミキサーの調整で配信する」という名前と食い違うので、同じにした
     var streamVoice: Float = 1.0
     // 声の入口の大きさ。汎用パレットの「OBSに入るマイクの音量」（../mic_gain_db.txt）。マイクの機器から入った声に、いちばん先にかける（2026-11-06）。
@@ -572,12 +572,12 @@ final class Mixer {
     private(set) var overloads = 0          // 処理が間に合わなかった回数（起動してから）
     var renders: Int { active?.renders ?? 0 }   // 鳴らしているエンジンの、音の処理を呼ばれた回数
     private var aggSeq = 0                  // 集約機器の ID の通し番号（作り直すたびに新しい ID にする）
-    private var publishedFor = ""           // 耳返しミックスを作ったときの通り道（Yeti）の UID
+    private var publishedFor = ""           // モニタリングミックスを作ったときの通り道（Yeti）の UID
     private var overloadLogged = Date.distantPast
     var hasBacking: Bool { active?.hasBacking ?? false }
     var running: Bool { active != nil }
 
-    // 伴奏のタップ（OBS から Yeti の出力へ出る音＝フィルタ「耳返しへ」の音。Yeti からは鳴らさない）と、Yeti と Mac 本体の出力をまとめて始める
+    // 伴奏のタップ（OBS から Yeti の出力へ出る音＝フィルタ「モニタリングへ」の音。Yeti からは鳴らさない）と、Yeti と Mac 本体の出力をまとめて始める
     // input: 声を拾うマイク（Yeti か HORI）、sink: 通り道にする Yeti（出力を使う）。同じなら 1 つとして入れる
     // obs: 伴奏を拾う OBS のプロセス。nil なら伴奏のタップを入れない（声だけで動く）。
     // タップは「OBS が Yeti に出している音」を拾うので、OBS が Yeti に何も出していないと、集約機器ごと止まる（2026-11-05）。呼ぶ側で、出しているときだけ渡す
@@ -590,7 +590,7 @@ final class Mixer {
         return nil
     }
     // 切り替え待ちのエンジンが動き出していれば、つなぎ目を始める（今のエンジンを小さくする）。音の処理の中で新しいエンジンへ渡し終えたら、
-    // 今のエンジンを片付けて true を返す。渡すのは音の処理の中だけなので、2 つが同時に中身を進めることはない
+    // 今のエンジンを片付けて、結果を true にする。渡すのは音の処理の中だけなので、2 つが同時に中身を進めることはない
     func promote() -> Bool {
         guard let p = pending, p.renders > 0 else { return false }
         if activeID == p.id {
@@ -609,14 +609,14 @@ final class Mixer {
         var taps: [[String: Any]] = []
         if let o = obs {
             let d = CATapDescription(__processes: [NSNumber(value: o)], andDeviceUID: sinkUID, withStream: 0)
-            d.name = "耳返し 伴奏"; d.isPrivate = true; d.muteBehavior = .muted
+            d.name = "モニタリング 伴奏"; d.isPrivate = true; d.muteBehavior = .muted
             if AudioHardwareCreateProcessTap(d, &e.tap) == noErr {
                 taps.append([kAudioSubTapUIDKey: d.uuid.uuidString, kAudioSubTapDriftCompensationKey: true])
             }
         }
         e.hasBacking = !taps.isEmpty
         let desc: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "耳返しミキサー（内部）",
+            kAudioAggregateDeviceNameKey: "モニタリングミキサー（内部）",
             // ID は作り直すたびに変える。同じ ID で消してすぐ作ると、作れたように見えて音の処理が始まらないことがあった（2026-11-05、マイクを続けて切り替えたとき）
             kAudioAggregateDeviceUIDKey: "jp.gridjapan.earmix.\(getpid()).\(aggSeq)",
             kAudioAggregateDeviceIsPrivateKey: true,
@@ -636,13 +636,13 @@ final class Mixer {
         var got: UInt32 = 0; var gs = UInt32(4)
         AudioObjectGetPropertyData(e.agg, &fa, 0, nil, &gs, &got)
         e.latencyMs = estimateLatency(input, output)
-        log(String(format: "耳返し: 処理単位 %d サンプル（頼んだのは %d）、声の遅れの計算値 %.1f ms", got, FRAMES, e.latencyMs))
+        log(String(format: "モニタリング: 処理単位 %d サンプル（頼んだのは %d）、声の遅れの計算値 %.1f ms", got, FRAMES, e.latencyMs))
         // 処理が間に合わなかった（音が途切れた）ときに記録する。続けて起きたときは 1 秒にまとめて 1 行
         var oa = AudioObjectPropertyAddress(mSelector: kAudioDeviceProcessorOverload, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(e.agg, &oa, DispatchQueue.main) { [weak self] _, _ in
             guard let self else { return }
             self.overloads += 1
-            if Date().timeIntervalSince(self.overloadLogged) >= 1 { log("耳返し: 処理が間に合わなかった（途切れ）累計 \(self.overloads) 回"); self.overloadLogged = Date() }
+            if Date().timeIntervalSince(self.overloadLogged) >= 1 { log("モニタリング: 処理が間に合わなかった（途切れ）累計 \(self.overloads) 回"); self.overloadLogged = Date() }
         }
         let st = AudioDeviceCreateIOProcIDWithBlock(&e.proc, e.agg, nil) { [unowned self] _, inData, _, outData, _ in
             self.render(inData, outData, e)
@@ -651,10 +651,10 @@ final class Mixer {
         return nil
     }
 
-    // 配信用の音（このアプリが Yeti の出力〔何もつないでいない端子〕へ出す音）だけをタップで取り、入力機器「耳返しミックス」として OBS に見せる。
-    // 耳に返す音（本体イヤホンへ出す音）は取らないので、耳返しの音量は配信に効かない。
+    // 配信用の音（このアプリが Yeti の出力〔何もつないでいない端子〕へ出す音）だけをタップで取り、入力機器「モニタリングミックス」として OBS に見せる。
+    // 耳で聞けるようにする音（本体イヤホンへ出す音）は取らないので、モニタリングの音量は配信に効かない。
     // タップは必ず「消音しない」で作る。Yeti の出力だけに絞っても、消音のタップがあるとこのアプリの音がイヤホンからも出なくなった（2026-11-05）
-    // 通り道（Yeti）が同じで、もう作ってあれば作り直さない（作り直すと OBS の「耳返しミックス」が機器を見失い、配信の声が消えた。2026-11-05）
+    // 通り道（Yeti）が同じで、もう作ってあれば作り直さない（作り直すと OBS の「モニタリングミックス」が機器を見失い、配信の声が消えた。2026-11-05）
     func publishMix() {
         if mixAgg != kAudioObjectUnknown && publishedFor == yetiUID { return }
         unpublishMix()
@@ -670,14 +670,14 @@ final class Mixer {
             kAudioAggregateDeviceTapAutoStartKey: true,
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: d.uuid.uuidString, kAudioSubTapDriftCompensationKey: true]],
         ]
-        if AudioHardwareCreateAggregateDevice(agg as CFDictionary, &mixAgg) != noErr { log("耳返しミックスの機器を作れない"); unpublishMix() }
-        else { publishedFor = yetiUID; log("耳返しミックスを作った（Yeti の出力へ出す配信用の音）") }
+        if AudioHardwareCreateAggregateDevice(agg as CFDictionary, &mixAgg) != noErr { log("モニタリングミックスの機器を作れない"); unpublishMix() }
+        else { publishedFor = yetiUID; log("モニタリングミックスを作った（Yeti の出力へ出す配信用の音）") }
     }
     func unpublishMix() {
         if mixAgg != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(mixAgg); mixAgg = AudioObjectID(kAudioObjectUnknown) }
         if mixTap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(mixTap); mixTap = AudioObjectID(kAudioObjectUnknown) }
     }
-    // 前に動いていたこのアプリが残した「耳返しミックス」のタップと機器を消す（強制終了されると残る）
+    // 前に動いていたこのアプリが残した「モニタリングミックス」のタップと機器を消す（強制終了されると残る）
     static func cleanup() {
         var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTapList, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var size: UInt32 = 0
@@ -698,7 +698,7 @@ final class Mixer {
         unpublishMix(); publishedFor = ""
         stopEngine()
     }
-    // ミキサー本体（エンジン。切り替え待ちも）だけを止める。耳返しミックスは残す
+    // ミキサー本体（エンジン。切り替え待ちも）だけを止める。モニタリングミックスは残す
     func stopEngine() {
         activeID = -1; handoffTo = -1; fade = 1; fadeTarget = 1
         pending?.destroy(); pending = nil
@@ -768,7 +768,7 @@ final class Mixer {
             var sl = raw * sg, sr = sl  // 配信用の声（OBS の「マイク」のフェーダー）
             if playing {
                 // 録音: 補正の分だけ前の位置に書く
-                if let r = rec { let i = Int((pos - recComp - shift - r.start) * RATE); if i >= 0 && i < r.cap { r.buf[i] = raw; if i >= r.count { r.count = i + 1 } } }   // 耳返しの音量に左右されないよう、そのままの声を録る
+                if let r = rec { let i = Int((pos - recComp - shift - r.start) * RATE); if i >= 0 && i < r.cap { r.buf[i] = raw; if i >= r.count { r.count = i + 1 } } }   // モニタリングの音量に左右されないよう、そのままの声を録る
                 // 録ったクリップを鳴らす（生の声と同じくリバーブをかける）
                 // クリップは「マイク音量」をかける前の声で録ってあるので、鳴らすときに生の声と同じ大きさ（耳は g、配信は sg）をかける。
                 // 前はかけていなかったので、マイク音量を上げているほど、クリップが小さく聞こえた（2026-11-06）
@@ -1216,7 +1216,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var seek: NSSlider!, seekLabel: NSTextField!
     var lastSeek = Date.distantPast, lastState = Date.distantPast, url = ""
 
-    // 耳返しミキサー
+    // モニタリングミキサー
     var streamMode: NSButton!, fxSelect: NSPopUpButton!, fxCheck: NSButton!, fxReset: NSButton!, earSelect: NSPopUpButton!
     var roomToolTip = ""
     var gainSlider: NSSlider!, wetSlider: NSSlider!, roomSlider: NSSlider!, backSlider: NSSlider!
@@ -1320,9 +1320,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         buildSongs(makeBox(root, "曲を選ぶ", .systemPink, NSRect(x: 10, y: 544, width: 250, height: 166)))
         buildControls(makeBox(root, "操作", .systemOrange, NSRect(x: 270, y: 534, width: 330, height: 176)))
         buildSeek(makeBox(root, "再生位置", .systemGreen, NSRect(x: 270, y: 390, width: 330, height: 134), resizableX: true))
-        // 2026-11-05 に「耳返しミキサー」から「モニタリングミキサー」に改名。覚えている位置と大きさは引き継ぐ
+        // 2026-11-05 に名前を変えた。覚えている位置と大きさは引き継ぐ
         for p in ["box.", "boxh.", "boxw."] where defaults.object(forKey: p + "モニタリングミキサー") == nil {
-            if let o = defaults.object(forKey: p + "耳返しミキサー") { defaults.set(o, forKey: p + "モニタリングミキサー"); defaults.removeObject(forKey: p + "耳返しミキサー") }
+            if let o = defaults.object(forKey: p + "モニタリングミキサー") { defaults.set(o, forKey: p + "モニタリングミキサー"); defaults.removeObject(forKey: p + "モニタリングミキサー") }
         }
         buildMixer(makeBox(root, "モニタリングミキサー", .systemTeal, NSRect(x: 610, y: 350, width: 310, height: 360)))
         // 枠の名前を「モニター出力」から変えた（2026-11-05）。覚えている位置と大きさは名前に付くので、新しい名前へ移す
@@ -1420,7 +1420,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }, forMode: .common)
     }
 
-    // 窓を隠しても（× で閉じても）アプリは終わらない。耳返しと配信モードを続け、ルーム_歌っちゃ王練習部屋 に切り替えるとまた窓を出す
+    // 窓を隠しても（× で閉じても）アプリは終わらない。モニタリングと配信モードを続け、ルーム_歌っちゃ王練習部屋 に切り替えるとまた窓を出す
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { false }
     func watchOBSFront() {
         // OBS が前に出たら（OBS の窓をクリックしたら）、このパレットも OBS の上に出す。ほかのアプリが前のときは、その下に隠れる（いつも手前ではない）
@@ -1438,7 +1438,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             for d in [0.05, 0.3, 0.8] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { guard let self, self.inRoom else { return }; self.panel.orderFrontRegardless() } }
         }
     }
-    // 窓は、OBS で ルーム_歌っちゃ王練習部屋 を表示している間だけ出す。ほかのシーンでは隠す（アプリは動いたまま。耳返しと配信モードも続く）
+    // 窓は、OBS で ルーム_歌っちゃ王練習部屋 を表示している間だけ出す。ほかのシーンでは隠す（アプリは動いたまま。モニタリングと配信モードも続く）
     // 歌っちゃ王の部屋の外では、響きを効かせない（選んだ種類は変えない。部屋に戻ると、選んだとおりに戻る）
     var inRoom = false
     func sceneChanged(_ name: String) {
@@ -1603,18 +1603,18 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         if Date().timeIntervalSince(lastState) > 5 { tvStatus.stringValue = "テレビから返事がありません。「この部屋を表示」で \(SCENE) を出してください" }
     }
 
-    // ==== 耳返しミキサー ====
+    // ==== モニタリングミキサー ====
     func buildMixer(_ v: NSView) {
         earSelect = NSPopUpButton(frame: NSRect(x: 10, y: 302, width: 290, height: 26), pullsDown: false)
         earSelect.addItems(withTitles: EARS.map(\.title)); earSelect.target = self; earSelect.action = #selector(earChanged)
         earSelect.selectItem(at: EARS.firstIndex { $0.key == defaults.string(forKey: "ear") } ?? 1)
-        earSelect.toolTip = "耳返し（伴奏＋声＋リバーブ）を聞く機器"
+        earSelect.toolTip = "モニタリング（伴奏＋声＋リバーブ）を聞く機器"
         v.addSubview(earSelect)
-        // 2026-11-05 に「配信モード」から改名。「OFF＝配信していない」と読めてしまったため。ON のとき、配信に乗る声と伴奏を、このミキサーが混ぜた音（耳返しミックス）から出す
+        // 2026-11-05 に「配信モード」から改名。「OFF＝配信していない」と読めてしまったため。ON のとき、配信に乗る声と伴奏を、このミキサーが混ぜた音（モニタリングミックス）から出す
         streamMode = NSButton(checkboxWithTitle: "モニタリングミキサーの調整で配信する", target: self, action: #selector(streamToggled))
-        streamMode.toolTip = "ON: 配信に乗る声と伴奏を、このミキサーで混ぜた音から出す（マイク音量・カラオケ音量のバランス、響き、キー、耳で聞くタイミングのまま配信に出る。配信全体の大きさは OBS の「耳返しミックス」のフェーダー）。OFF: OBS のマイクと伴奏を、それぞれ直接配信に出す（大きさは OBS のフェーダー）"
+        streamMode.toolTip = "ON: 配信に乗る声と伴奏を、このミキサーで混ぜた音から出す（マイク音量・カラオケ音量のバランス、響き、キー、耳で聞くタイミングのまま配信に出る。配信全体の大きさは OBS の「モニタリングミックス」のフェーダー）。OFF: OBS のマイクと伴奏を、それぞれ直接配信に出す（大きさは OBS のフェーダー）"
         streamMode.frame = NSRect(x: 10, y: 278, width: 290, height: 22)
-        // 常に ON（2026-11-06）。声もカラオケも、ミキサーで設定した音量・響き・キーのまま OBS（耳返しミックス）に渡し、YouTube の配信に使う。
+        // 常に ON（2026-11-06）。声もカラオケも、ミキサーで設定した音量・響き・キーのまま OBS（モニタリングミックス）に渡し、YouTube の配信に使う。
         // 前は ON/OFF を選べて、JOYSOUND パレットは既定が OFF だった（OFF の間は、配信の声と伴奏がミキサーを通らず、OBS のフェーダーの音量のまま出た）。
         // チェックはグレーにして動かせない。部屋の外・聞く機器なし・マイクなしで止めたときの「配信モードを切る」処理は、これまでどおり働く
         streamMode.state = .on; streamMode.isEnabled = false
@@ -1626,13 +1626,13 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             s.frame = NSRect(x: 10, y: y, width: 290, height: 22); s.isContinuous = true
             v.addSubview(s); return (s, l)
         }
-        // モニタリング音声（耳返しの声の大きさ。2026-11-05 に「声の大きさ」から改名）は dB（-20〜+20 dB。0 dB がそのまま）。前は倍率（0〜300%）だったが、耳は大きさを対数で感じるので、
+        // モニタリング音声（モニタリングの声の大きさ。2026-11-05 に「声の大きさ」から改名）は dB（-20〜+20 dB。0 dB がそのまま）。前は倍率（0〜300%）だったが、耳は大きさを対数で感じるので、
         // 300%（+9.5 dB）でも 2 倍弱にしか聞こえなかった（2026-11-05）。前の倍率を覚えていれば dB に直して引き継ぐ
         if defaults.object(forKey: "gainDb") == nil, let old = defaults.object(forKey: "gain") as? Double {
             defaults.set(min(24, max(-20, 20 * log10(max(old, 0.1)))), forKey: "gainDb")
         }
         (gainSlider, gainLabel) = row(234, -20, 24, "gainDb", 0)   // 上限を +20 から +24 dB に（1.2 倍。2026-11-07。歌っちゃ王パレットも同じ）
-        gainSlider.toolTip = "マイク音量: 耳返しで聞く自分の声の大きさ（dB）。「モニタリングミキサーの調整で配信する」が ON なら、配信の声もこの大きさになる。+6 dB で振幅 2 倍、+10 dB でおよそ 2 倍の大きさに聞こえ、+20 dB で振幅 10 倍"
+        gainSlider.toolTip = "マイク音量: モニタリングで聞く自分の声の大きさ（dB）。「モニタリングミキサーの調整で配信する」が ON なら、配信の声もこの大きさになる。+6 dB で振幅 2 倍、+10 dB でおよそ 2 倍の大きさに聞こえ、+20 dB で振幅 10 倍"
         // 声の大きさを 0 dB に戻す
         let gainReset = NSButton(title: "リセット", target: self, action: #selector(gainResetPressed)); gainReset.bezelStyle = .rounded; gainReset.controlSize = .small
         gainReset.frame = NSRect(x: 220, y: 254, width: 80, height: 20); gainReset.toolTip = "マイク音量を 0 dB に戻す"
@@ -1643,7 +1643,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             defaults.set(min(7.2, max(-30, 20 * log10(max(old, 0.03)))), forKey: "backDb")
         }
         (backSlider, backLabel) = row(192, -30, 7.2, "backDb", 0)   // 上限を +6 から +7.2 dB に（1.2 倍。2026-11-07。歌っちゃ王パレットも同じ）
-        // マイクフィルタ: 耳返しと配信モードの声に響きをかけるか（既定は OFF。覚える）。OFF の間は、量・長さ・種類をグレーにする（動かせる）
+        // マイクフィルタ: モニタリングと配信モードの声に響きをかけるか（既定は OFF。覚える）。OFF の間は、量・長さ・種類をグレーにする（動かせる）
         fxCheck = NSButton(checkboxWithTitle: "マイクフィルタ", target: self, action: #selector(mixChanged))
         fxCheck.frame = NSRect(x: 10, y: 124, width: 140, height: 20)
         fxCheck.state = defaults.object(forKey: "micFilter") as? Bool ?? false ? .on : .off
@@ -1676,7 +1676,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
         (wetSlider, wetLabel) = row(82, -30, 6, "wetDb.\(cur)", -10)
         wetSlider.toolTip = "声に足す響きの大きさ（dB）。元の声の大きさは変わらない"
-        roomToolTip = "響きが聞こえなくなるまでの時間（秒。60 dB 下がるまで）。エコーは返ってくる回数、リバーブは部屋の広さで決まる"
+        roomToolTip = "響きが聞こえなくなるまでの時間（秒。60 dB 下がるまで）。エコーはこだまの回数、リバーブは部屋の広さで決まる"
         (roomSlider, roomLabel) = row(40, 0.3, 4, "sec.\(cur)", 1.0)
         // 響きの量と長さと種類を、元の値に戻す（マイクフィルタのチェックは変えない）
         fxReset = NSButton(title: "リセット", target: self, action: #selector(reverbReset)); fxReset.bezelStyle = .rounded; fxReset.controlSize = .small
@@ -1707,7 +1707,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             if self.mixer.promote() {
                 self.key = self.pendingKey; self.pendingKey = ""; self.lastRenders = -1
                 self.mixer.publishMix(); self.mixer.recComp = self.mixer.latencyMs / 1000
-                log("耳返し: 新しい組み立てに切り替えた key=\(self.key)")
+                log("モニタリング: 新しい組み立てに切り替えた key=\(self.key)")
             } else if n < 150 { self.tryPromote(n + 1) }
         }
     }
@@ -1724,7 +1724,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     }
     func mixCheck() {
         // 歌っちゃ王の部屋の外では、ミキサーを止める（2026-11-06）。JOYSOUNDパレット（../joysound_palette/。これのコピーで、部品は共用しない）の
-        // ミキサーと、どちらも声を耳に返して二重に聞こえるのを避けるため。配信モードを入れていたら、OBS の設定を元に戻す。部屋に戻ると、下の続きで組み立て直し、配信モードも入れ直す
+        // ミキサーと、どちらも声を耳に届けて二重に聞こえるのを避けるため。配信モードを入れていたら、OBS の設定を元に戻す。部屋に戻ると、下の続きで組み立て直し、配信モードも入れ直す
         guard inRoom else {
             if mixer.running || mixer.pending != nil || key != "" { log("歌っちゃ王の部屋の外なので、ミキサーを止める"); mixer.stop(); key = ""; pendingKey = "" }
             if streamOn { setStream(false) }
@@ -1747,27 +1747,27 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         if let p = mixer.pending, Date().timeIntervalSince(p.born) >= 3 {
             if p.hasBacking {
                 tapBlockedUntil = Date().addingTimeInterval(tapBackoff)
-                log(String(format: "耳返し: 新しい組み立て（伴奏のタップ入り）が動かなかったので、前のまま続ける（%.0f 秒はタップを入れない）", tapBackoff))
+                log(String(format: "モニタリング: 新しい組み立て（伴奏のタップ入り）が動かなかったので、前のまま続ける（%.0f 秒はタップを入れない）", tapBackoff))
                 tapBackoff = min(15, tapBackoff * 2)
-            } else { log("耳返し: 新しい組み立てが動かなかったので、前のまま続ける") }
+            } else { log("モニタリング: 新しい組み立てが動かなかったので、前のまま続ける") }
             mixer.dropPending(); pendingKey = ""
         }
         let pid = CA.obsPID(), obsObj = pid.flatMap { CA.processObject($0) }
-        // 伴奏のタップを入れるのは、OBS が Yeti に伴奏を出しているとき（配信モードで「耳返しへ」が ON、かつテレビで曲を出している）だけ。
+        // 伴奏のタップを入れるのは、OBS が Yeti に伴奏を出しているとき（配信モードで「モニタリングへ」が ON、かつテレビで曲を出している）だけ。
         // 選曲画面では、テレビのページを読み込み直したあとなどに YouTube のプレーヤーがなく、OBS から Yeti へ何も出ないので、タップを入れると止まる
         // 再生中は、再生位置が進み出してから（YouTube が実際に鳴り出してから）入れる。流し始めた直後は、まだ OBS から Yeti に何も出ていないので、入れると止まる（2026-11-05、伴奏が 17 秒入らなかった）
         let wantTap = obsObj != nil && streamMode.state == .on && tvMode != "menu" && (tvMode != "playing" || tvTime > 0.3 || mixer.hasBacking) && (Date() >= tapBlockedUntil || mixer.hasBacking)
         let k = "\(i)/\(sink)/\(o)/\(wantTap ? obsObj! : 0)"
         // 見張り: 動いているはずなのに、前に見たとき（約 1 秒前）から音の処理が 1 回も呼ばれていなければ、止まっているので作り直す。
-        // タップを入れていたら、タップのせいなので、外して作り直し、15 秒は入れない（声の耳返しを止めない）
+        // タップを入れていたら、タップのせいなので、外して作り直し、15 秒は入れない（声のモニタリングを止めない）
         if mixer.running && key == k && mixer.renders == lastRenders {
-            // 入れない時間は 2・4・8・15 秒と延ばす（OBS が Yeti に出していない間、何度も止めて声の耳返しを途切れさせないため）
+            // 入れない時間は 2・4・8・15 秒と延ばす（OBS が Yeti に出していない間、何度も止めて声のモニタリングを途切れさせないため）
             if mixer.hasBacking {
                 tapBlockedUntil = Date().addingTimeInterval(tapBackoff)
-                log(String(format: "耳返し: 音の処理が止まっていた。伴奏のタップを外して作り直す（%.0f 秒）", tapBackoff))
+                log(String(format: "モニタリング: 音の処理が止まっていた。伴奏のタップを外して作り直す（%.0f 秒）", tapBackoff))
                 tapBackoff = min(15, tapBackoff * 2)
             }
-            else { log("耳返し: 音の処理が止まっていたので作り直す") }
+            else { log("モニタリング: 音の処理が止まっていたので作り直す") }
             mixer.stopEngine(); pendingKey = ""   // 鳴っていないので、先に作る必要はない。止めてから作り直す
             key = ""; mixCheck(); return
         }
@@ -1782,12 +1782,12 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         } else if k != key && k != pendingKey {
             // 鳴らしたまま、新しいエンジンを作る。動き出したら切り替える（0.1 秒ごとに確かめる）
             log("作り直す（先に作ってから切り替える） key=\(k)")
-            if let err = mixer.start(input: i, sink: sink, output: o, obs: wantTap ? obsObj : nil) { log("耳返し: 新しい組み立てを作れない: \(err)"); return }
+            if let err = mixer.start(input: i, sink: sink, output: o, obs: wantTap ? obsObj : nil) { log("モニタリング: 新しい組み立てを作れない: \(err)"); return }
             pendingKey = k; tryPromote(0)
         }
         if obs.ready && streamMode.state == .on && !streamOn { setStream(true) }
         let ears = String(format: "%@で聞いています（声は %@、声の遅れ 約 %.0f ms）", ear.title, micName, mixer.latencyMs)
-        let back = mixer.hasBacking ? "伴奏: 歌っちゃ王（OBS）の音を取り込み中" : (pid == nil ? "伴奏: OBS が起動していません" : (tvMode == "menu" ? "伴奏: 曲を流すと取り込みます" : "伴奏: 取り込めていません（声だけ返しています）"))
+        let back = mixer.hasBacking ? "伴奏: 歌っちゃ王（OBS）の音を取り込み中" : (pid == nil ? "伴奏: OBS が起動していません" : (tvMode == "menu" ? "伴奏: 曲を流すと取り込みます" : "伴奏: 取り込めていません（声だけ聞こえています）"))
         let st = !obs.ready ? "OBS: 未接続" : (streamOn ? "OBS: ミキサーの音で配信中（声と伴奏のバランスは耳と同じ）" : "OBS: マイクと伴奏を直接配信中")
         mixStatus.stringValue = "\(ears)\n\(back)\n\(st)"
     }
@@ -1803,7 +1803,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         obs.request("SetInputAudioTracks", ["inputName": BACKING, "inputAudioTracks": ["1": !on]])
         obs.request("SetInputAudioMonitorType", ["inputName": BACKING, "monitorType": on ? "OBS_MONITORING_TYPE_NONE" : BACKING_MONITOR_OFF])
         obs.request("SetInputAudioSyncOffset", ["inputName": BACKING, "inputAudioSyncOffset": on ? 0 : BACKING_OFFSET])
-        if !BACKING_FILTER.isEmpty { obs.request("SetSourceFilterEnabled", ["sourceName": BACKING, "filterName": BACKING_FILTER, "filterEnabled": on]) }   // 「耳返しへ」のフィルターがある伴奏だけ（JOYSOUND にはない）
+        if !BACKING_FILTER.isEmpty { obs.request("SetSourceFilterEnabled", ["sourceName": BACKING, "filterName": BACKING_FILTER, "filterEnabled": on]) }   // 「モニタリングへ」のフィルターがある伴奏だけ（JOYSOUND にはない）
         obs.request("SetInputAudioTracks", ["inputName": MIX_NAME, "inputAudioTracks": ["1": on]])
     }
     @objc func earChanged() { defaults.set(EARS[max(0, earSelect.indexOfSelectedItem)].key, forKey: "ear"); key = ""; mixCheck() }   // 作り直す
@@ -1818,7 +1818,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     }
     @objc func reverbReset() {
         // 選んでいる種類の、一般的な値に戻す（種類は変えない。2026-11-05）
-        //   エコー: 大きさ -10 dB、くり返しの強さ 35%（長さ 約 1.0 秒。返りが 3〜4 回聞こえる、カラオケ店のエコーくらい）
+        //   エコー: 大きさ -10 dB、くり返しの強さ 35%（長さ 約 1.0 秒。こだまが 3〜4 回聞こえる、カラオケ店のエコーくらい）
         //   リバーブ: 大きさ -12 dB、長さ 約 1.5 秒（歌の録音でよく使う、少し広めの部屋の残響くらい。長く広がるので、エコーより少し小さく）
         let d = FX_DEFAULTS[FX[max(0, fxSelect.indexOfSelectedItem)].key]!
         wetSlider.doubleValue = d.wetDb; roomSlider.doubleValue = d.sec
@@ -1839,7 +1839,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         for view in [wetSlider!, wetLabel!, roomSlider!, roomLabel!, fxSelect!, fxReset!] as [NSView] { view.alphaValue = on ? 1 : 0.4 }
         // 「モニタリングミキサーの調整で配信する」は常に ON（2026-11-06）なので、カラオケ音量は耳にも配信にも効く（両パレットで同一のコード）
         for view in [backSlider!, backLabel!, backMeter!] as [NSView] { view.alphaValue = 1 }
-        backSlider.toolTip = "カラオケ音量: 伴奏の大きさ。耳返しと配信の両方に効く"
+        backSlider.toolTip = "カラオケ音量: 伴奏の大きさ。モニタリングと配信の両方に効く"
         let gdb = (gainSlider.doubleValue * 10).rounded() / 10   // 「-0.0 dB」と出さない
         gainLabel.stringValue = String(format: "マイク音量 %+.1f dB", gdb == 0 ? 0 : gdb)
         let wdb = (wetSlider.doubleValue * 2).rounded() / 2
@@ -1854,7 +1854,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
 
 
     // ==== キー ====
-    // 伴奏の高さを半音ずつ -6〜+6 で変える（耳返しミキサーの中で変えるので、効くのは配信モードの耳返しと配信の音）。OBS の画面にも、曲を流している間だけ出す。
+    // 伴奏の高さを半音ずつ -6〜+6 で変える（モニタリングミキサーの中で変えるので、効くのは配信モードのモニタリングと配信の音）。OBS の画面にも、曲を流している間だけ出す。
     // DAM のように、元動画のキー（歌っちゃ王の動画はどれも原曲キー）と、今いくつ変えているかを並べて出す。
     // 曲を選んで流し始めるたびに原曲キーに戻る。キーを変えている間は、伴奏が約 85ms 遅れる（その分、クリップと録音の位置もずらす）。
     // 汎用パレットが「配信中」の間は、原曲キーに固定して変えられなくする（歌っちゃ王はキーを変えての配信を禁じているため）

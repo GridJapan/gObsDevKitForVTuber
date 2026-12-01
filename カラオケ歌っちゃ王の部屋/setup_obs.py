@@ -3,8 +3,8 @@
 作るもの（名前は引数で変えられる。パレットの config.json と同じ名前にする）:
   1. シーン「ルーム_歌っちゃ王練習部屋」
   2. ブラウザソース「背景 歌っちゃ王練習部屋」（room/index.html。1920x1080。音は OBS で扱う）
-  3. 2 に付けるフィルター「耳返しへ」（プラグイン Audio Monitor）。伴奏を、USB マイクの出力端子（通り道）へ出す
-  4. 音声入力キャプチャ「耳返しミックス」（パレットが作る仮想の入力機器 jp.gridjapan.earmix.mix を読む）
+  3. 2 に付けるフィルター「モニタリングへ」（プラグイン Audio Monitor）。伴奏を、USB マイクの出力端子（通り道）へ出す
+  4. 音声入力キャプチャ「モニタリングミックス」（パレットが作る仮想の入力機器 jp.gridjapan.earmix.mix を読む）
 
 準備:
   - OBS の「ツール → WebSocket サーバー設定」で WebSocket を有効にし、パスワードを決める
@@ -30,8 +30,8 @@ ap = argparse.ArgumentParser(description="OBS にカラオケ歌っちゃ王の�
 ap.add_argument("--mic", required=True, help="伴奏の通り道にする USB マイクの名前の一部（出力端子のあるもの）")
 ap.add_argument("--scene", default="ルーム_歌っちゃ王練習部屋")
 ap.add_argument("--source", default="背景 歌っちゃ王練習部屋", help="部屋のページのブラウザソース（伴奏のソース）")
-ap.add_argument("--filter", default="耳返しへ", help="伴奏のソースに付ける Audio Monitor のフィルター")
-ap.add_argument("--mix-input", default="耳返しミックス", help="パレットの混ぜた音を読む音声入力")
+ap.add_argument("--filter", default="モニタリングへ", help="伴奏のソースに付ける Audio Monitor のフィルター")
+ap.add_argument("--mix-input", default="モニタリングミックス", help="パレットの混ぜた音を読む音声入力")
 ap.add_argument("--host", default="127.0.0.1")
 ap.add_argument("--port", type=int, default=4455)
 a = ap.parse_args()

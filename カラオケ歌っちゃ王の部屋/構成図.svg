@@ -21,7 +21,7 @@
 <text x="390.0" y="173.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">シーン「歌っちゃ王の部屋」</text>
 <text x="390.0" y="195.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">ブラウザソースで部屋を映す</text>
 <text x="390.0" y="217.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">伴奏の音を通り道へ出す</text>
-<text x="390.0" y="239.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">耳返しミックスを入力</text>
+<text x="390.0" y="239.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">モニタリングミックスを入力</text>
 <polyline points="240,156 266,156" fill="none" stroke="#7F77DD" stroke-width="1.5" marker-end="url(#ap)"/>
 <polyline points="240,254 266,254" fill="none" stroke="#7F77DD" stroke-width="1.5" marker-end="url(#ap)"/>
 <rect x="560" y="110" width="180" height="50" rx="7" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
@@ -42,12 +42,12 @@
 <polyline points="470,400 470,284" fill="none" stroke="#1D9E75" stroke-width="1.5" marker-end="url(#ag)"/>
 <text x="480" y="318" text-anchor="start" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">混ぜた音</text>
 <text x="480" y="334" text-anchor="start" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">（仮想の入力機器</text>
-<text x="480" y="350" text-anchor="start" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">「耳返しミックス」）</text>
+<text x="480" y="350" text-anchor="start" font-size="12" fill="#5F5E5A" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">「モニタリングミックス」）</text>
 <rect x="270" y="400" width="240" height="150" rx="7" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
 <text x="390.0" y="431.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="600" fill="#085041" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">歌っちゃ王パレット</text>
 <text x="390.0" y="453.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">モニタリングミキサー</text>
 <text x="390.0" y="475.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">声＋伴奏＋響き・キー</text>
-<text x="390.0" y="497.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">耳返しと配信に同じ音</text>
+<text x="390.0" y="497.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">モニタリングと配信に同じ音</text>
 <text x="390.0" y="519.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">選曲・声の高さを部屋へ</text>
 <rect x="40" y="450" width="200" height="50" rx="7" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
 <text x="140.0" y="465.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="600" fill="#085041" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">マイク</text>
@@ -55,7 +55,7 @@
 <polyline points="240,475 266,475" fill="none" stroke="#1D9E75" stroke-width="1.5" marker-end="url(#ag)"/>
 <rect x="560" y="450" width="180" height="50" rx="7" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
 <text x="650.0" y="465.0" text-anchor="middle" dominant-baseline="central" font-size="14" font-weight="600" fill="#085041" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">耳（イヤホン）</text>
-<text x="650.0" y="485.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">耳返し 約 6〜7 ms</text>
+<text x="650.0" y="485.0" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#0F6E56" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">モニタリング 約 6〜7 ms</text>
 <polyline points="510,475 556,475" fill="none" stroke="#1D9E75" stroke-width="1.5" marker-end="url(#ag)"/>
 <line x1="120" y1="600" x2="170" y2="600" stroke="#1D9E75" stroke-width="2"/>
 <text x="184" y="600" dominant-baseline="central" font-size="13" fill="#444441" font-family="Hiragino Sans, Yu Gothic, Noto Sans JP, sans-serif">音</text>
