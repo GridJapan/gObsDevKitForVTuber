@@ -1,0 +1,656 @@
+<!doctype html>
+<!--
+  Live2D のアバターを背景透過で描く（OBS ブラウザソース 1920x1080 用）。GridJapan の環境で、キャラクター「部長」を動かしているページの写し（公開版）
+  モデル: このリポジトリには入れていない。?model_url=（model3.json の場所）か、../room/config.js の ROOM.avatarModel で指定する
+  公開版で変えたところ: OBS の接続先とパスワードを ../room/config.js から読む。モデルの場所を指定できるようにした
+  動き: 首・体の傾き・目・視線・口をカメラの顔の動きで動かす（MediaPipe＋Kalidokit。髪は物理演算で付いてくる）。顔が見えないときは待機モーション・自動まばたき・呼吸。
+  カメラは安全な接続でしか開けず、file:// ではモデルを読めないので、OBS では http://127.0.0.1 のサーバーから開く（README.md）
+  URL パラメータ: ?x=960&h=5400&top=-150 で左右の位置・全身の高さ・モデル上端の位置、既定でカメラ（eMeet C980 Pro）の顔の動きを追う（首の向き・傾き・目・視線・口の開き。自動の左右の揺れはしない）。?track=0 で追わない、?bg=1 で確認用の背景色、?sway=1.5&tempo=1.2 で揺れの大きさと速さ
+  夜の背景になじませる見た目: ?look=night（色合わせ・縁の光・ライトラップ・後光・霧・光の粒）。
+    強さは ?grade=0.6&rim=1&wrap=1&glow=1&fog=1&sparks=70 で変えられる（0 でその効果なし）
+  マイクスタンドを握って歌う版: ?stand=1（右手でスタンドを握り、マイクが口元に付いてくる）。?look=night と一緒に使える。
+  ?stand=auto は、ルーム_歌っちゃ王練習部屋 のテレビ（bg_utachaoh）が曲を流している間（一時停止を含む）だけマイクスタンドを出す
+  （テレビの状態 {from: "utachaoh_tv", mode} を obs-websocket で受ける。読み込んだときは hello を送って今の状態を聞く）。
+  マイクの絵は ?stand_mic=vintage（既定）、?stand_mic=condenser、?stand_mic=dynamic
+  白い縁取り: ?outline=strong で「白い縁取り（強）」（体・髪・マイクスタンドの外側を太い白線と白い光で囲む。ステッカーのような見た目）。
+    ?outline=hd は同じ太さを、輪郭からの正確な距離で描く（太さが揃い、線の外側がなめらか。?res=2 と合わせて「高精細」）
+    既定では縁取りなし。太さは ?ol_w=12&ol_glow=28&ol_glow_a=0.5 で上書きできる。?look=night・?stand=1 と一緒に使える
+  高精細: ?res=2 で 2 倍の解像度で描いて縮めて出す（輪郭・眼鏡・縁取りの線の端が細かくなる。GPU の負荷は約 4 倍）
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Bucho Avatar</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+</style>
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script src="../room/config.js"></script><!-- 公開版: OBS_WS = {url, password} と ROOM（部屋のページと同じ設定。パスワード入りなので git に入れない） -->
+</head>
+<body>
+<script>
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+// 公開版: モデルの場所は ?model_url= か、../room/config.js の ROOM.avatarModel（GridJapan の環境では部長・次長のモデル。このリポジトリには入れていない）
+// ?model=jicho は、GridJapan の「次長」のモデルの描画部品の名前（口・顔）に合わせる指定
+const MODEL = q.get("model_url") || (window.ROOM && window.ROOM.avatarModel) || "";
+if (!MODEL) console.log("アバターのモデルの場所がありません。?model_url= か config.js の ROOM.avatarModel に、model3.json の場所を書いてください");
+
+// 透明時の背景色は黒にする（色が残っていると OBS の合成で画面全体に色が乗る）
+const SOLID = q.get("bg") === "1";
+// ?res=2: キャンバスの画素を 2 倍にし、表示は 1920x1080 のまま（ブラウザが縮めて出す）。フィルターも同じ解像度で描く
+const RES = num("res", 1);
+const app = new PIXI.Application({ width: 1920, height: 1080, resolution: RES, autoDensity: true, backgroundAlpha: SOLID ? 1 : 0,
+                                    backgroundColor: SOLID ? 0x335566 : 0x000000, antialias: true, autoStart: true });
+document.body.appendChild(app.view);
+
+// 瞳を白目の形で切り抜く（クリッピングマスクを付け直す）。
+// 5.0 形式の部長は瞳にマスクが無く、まぶたを途中まで閉じると瞳がまぶたの上にはみ出すため。
+// 描画ライブラリのマスク管理を、瞳→同じ側の白目のマスク付きで作り直す
+function clipPupilsToEyeWhite(model) {
+  const core = model.internalModel.coreModel, dr = core._model.drawables, pa = core._model.parts;
+  const partOf = i => pa.ids[dr.parentPartIndices[i]];
+  const white = {};  // 目玉パーツのうち見えている部品（白目）を、側ごとに1つ選ぶ
+  for (let i = 0; i < dr.count; i++) {
+    const m = partOf(i).match(/^PartEyeball(L2|R2|L|R)$/);
+    if (m && dr.opacities[i] > 0) white[m[1]] = i;
+  }
+  const masks = [], counts = new Int32Array(dr.count);
+  let added = 0;
+  for (let i = 0; i < dr.count; i++) {
+    const list = Array.from(dr.masks[i] || []).slice(0, dr.maskCounts[i]);
+    const m = partOf(i).match(/^PartPupil(L2|R2|L|R)$/);
+    if (m && white[m[1]] !== undefined && !list.length) { list.push(white[m[1]]); added++; }
+    masks.push(Int32Array.from(list)); counts[i] = list.length;
+  }
+  const r = model.internalModel.renderer, old = r._clippingManager;
+  const cm = new old.constructor();
+  cm.setGL(r.gl);
+  cm.initialize(core, dr.count, masks, counts);
+  old.release();
+  r._clippingManager = cm;
+  return { added, white };
+}
+
+let mouth = 0, mouthTarget = 0;  // 0〜1。カメラの口の開きから目標値を作り、口の開きはそこへ寄せる
+const TRACK = q.get("track") !== "0";   // 既定でカメラの顔を追う。?track=0 で追わない（待機モーションと揺れだけ。口は閉じたまま）
+// ---- 撮影用の操り（2026-11-29）: obs-websocket の {to: "bucho", cmd: "puppet", on: true, yaw, pitch, roll, eyeX, eyeY, mouth} で、
+// カメラの追従を止め、送られた値（首の向き -30〜30、目 -1〜1、口 0〜1）へなめらかに寄せる。体は首の 0.3 倍。まばたきは自動。
+// on: false で追従に戻る。合図が 5 秒来なければ、送り手が落ちたとみなして追従に戻る（配信中に止まったままにしない）
+let puppet = null;
+
+// ---- カメラの顔追従（既定。?track=0 で止める）: MediaPipe FaceMesh → Kalidokit（Face.solve）で、首の向き・目・視線を取る ----
+// 実験ページ ~/claude/live/kalidokit/experiments/bucho/ と同じ作り。カメラの映像は画面に出さない
+let rig = null, rigAt = 0, faceCount = 0, obsWs = null;
+const STAND_AUTO = q.get("stand") === "auto";
+let micOn = false;   // ?stand=auto のとき、マイクスタンドを出すか（テレビが曲を流している間）
+// OBS のブラウザソースは、出ている・出ていないが変わると obsSourceActiveChanged を送ってくる（読み込んだときの状態は来ない）。
+// 部長のソースは「表示されていないときはシャットダウン」にしてあるので、読み込まれた時点では出ている
+let sourceActive = true;
+window.addEventListener("obsSourceActiveChanged", e => { sourceActive = !!e.detail.active; });
+const GAIN = { yaw: num("yaw", 1.3), pitch: num("pitch", 2.0), roll: num("roll", 1.0) };   // 上下はカメラ越しだと小さく出るので強め
+const CALIB_FRAMES = 60;   // 追い始めの約 2 秒の平均を「正面」とし、そこからの差で動かす（カメラが顔より上にあっても下を向かない）
+let calib = { n: 0, x: 0, y: 0, z: 0 };
+const clamp30 = v => Math.max(-30, Math.min(30, v));
+const EYE_CLOSE = num("eyeClose", 0.35), EYE_OPEN = num("eyeOpen", 0.7);
+const snapEye = v => (v <= EYE_CLOSE ? 0 : v >= EYE_OPEN ? 1 : (v - EYE_CLOSE) / (EYE_OPEN - EYE_CLOSE));   // 中途半端な開きのちらつきを抑える
+// One Euro フィルタ: ゆっくり動くときは強くならして細かい揺れ（顔の点のぶれ）を消し、速く動くときは遅れないよう弱める
+// minCutoff（Hz）が小さいほど止まっているときのぶれが消え、beta が大きいほど速い動きに付いてくる
+function oneEuro(minCutoff, beta) {
+  let x = null, dx = 0, last = 0;
+  const a = (fc, dt) => 1 / (1 + 1 / (2 * Math.PI * fc * dt));
+  return (v, t) => {
+    if (x === null) { x = v; last = t; return x; }
+    const dt = Math.max(1e-3, t - last); last = t;
+    dx += (((v - x) / dt) - dx) * a(1, dt);
+    x += (v - x) * a(minCutoff + beta * Math.abs(dx), dt);
+    return x;
+  };
+}
+// 首の上下は倍率が大きく、ぶれも大きく出るので強めにならす。?smooth=0.5 で全体をさらに強く（小さいほど強い）
+const SMOOTH = num("smooth", 1);
+const makeFilters = () => ({ yaw: oneEuro(0.8 * SMOOTH, 0.05), pitch: oneEuro(0.5 * SMOOTH, 0.04), roll: oneEuro(0.8 * SMOOTH, 0.05),
+            px: oneEuro(1.5 * SMOOTH, 0.3), py: oneEuro(1.5 * SMOOTH, 0.3),
+            mouth: oneEuro(4 * SMOOTH, 3), form: oneEuro(1 * SMOOTH, 0.5) });
+let F = makeFilters();   // 口は開け閉めが速く、小さい動きも拾いたいので、ならしは弱め
+// 口の開き: 上下の唇の内側（顔の点 13 と 14）の間の長さを、両目の外の端（33 と 263）の間の長さで割った比で決める
+// （Kalidokit の口の値は小さい開きを 0 に切り捨てるので使わない）。比が MOUTH_CLOSED で閉（閉じた口は 0.000〜0.003）、MOUTH_OPEN で全開。
+// 閉じ気味の小さい動きが見えるよう、0.6 乗で持ち上げる
+const MOUTH_CLOSED = num("mouthClosed", 0.004), MOUTH_OPEN = num("mouthOpen", 0.32);
+let lips = 0;
+function lipRatio(pts, w, h) {
+  const d = (a, b) => Math.hypot((pts[a].x - pts[b].x) * w, (pts[a].y - pts[b].y) * h);
+  return d(13, 14) / Math.max(1, d(33, 263));
+}
+let face = null, winkSince = 0;   // ならしたあとの値（顔が見つかるたびに更新）
+function updateFace(t) {
+  const d = rig.head.degrees;
+  face = { yaw: F.yaw(clamp30((d.y - calib.y) * GAIN.yaw), t), pitch: F.pitch(clamp30((d.x - calib.x) * GAIN.pitch), t),
+           roll: F.roll(clamp30((d.z - calib.z) * GAIN.roll), t), px: F.px(rig.pupil.x, t), py: F.py(rig.pupil.y, t),
+           eyeL: face ? face.eyeL : 1, eyeR: face ? face.eyeR : 1 };
+  const [eyeL, eyeR] = q.get("mirror") === "0" ? [rig.eye.l, rig.eye.r] : [rig.eye.r, rig.eye.l];   // カメラ映像の左右と部長の左右は鏡写し
+  // 目: ふだんは左右の平均で、両目を同じように開け閉めする。片目がはっきり開き、もう片目がはっきり閉じた状態が
+  // 1 秒以上続いたときだけウィンクとして左右を別々に動かす（ウィンクはあまりしないので、左右の小さな差は見せない）
+  const sL = snapEye(eyeL), sR = snapEye(eyeR);
+  const winkNow = (sL === 0 && sR === 1) || (sL === 1 && sR === 0);
+  winkSince = winkNow ? (winkSince || t) : 0;
+  if (winkSince && t - winkSince >= 1) { face.tL = sL; face.tR = sR; }
+  else face.tL = face.tR = snapEye((eyeL + eyeR) / 2);
+  // 口: 開きはカメラの値で決める
+  const open = Math.min(1, Math.max(0, (lips - MOUTH_CLOSED) / (MOUTH_OPEN - MOUTH_CLOSED)));
+  mouthTarget = Math.min(1, Math.max(0, F.mouth(Math.pow(open, 0.6), t)));
+  face.form = F.form(rig.mouth.x, t);
+}
+// 描くコマごとに、ならした値へさらに少しずつ寄せる（顔の値は 1 秒に約 30 回しか来ないので、その間をなめらかにつなぐ）
+let shown = null, shownAt = 0;
+function applyFace(im, core) {
+  if (im.__blink === undefined) im.__blink = im.eyeBlink || null;
+  if (!rig || performance.now() - rigAt > 1000) { im.eyeBlink = im.__blink || undefined; mouthTarget = 0; return; }   // 顔が 1 秒見つからないときは、待機モーションと自動まばたき（揺れは足さない）、口は閉じる
+  im.eyeBlink = undefined;   // 目はカメラの値で動かす
+  if (!face) return;
+  const now = performance.now(), dt = Math.min(0.1, (now - shownAt) / 1000); shownAt = now;
+  if (!shown) shown = { ...face, eyeL: face.tL, eyeR: face.tR };
+  const k = 1 - Math.exp(-dt / 0.05), ke = 1 - Math.exp(-dt / 0.04);   // 首は 0.05 秒、目は 0.04 秒で寄せる
+  for (const n of ["yaw", "pitch", "roll", "px", "py"]) shown[n] += (face[n] - shown[n]) * k;
+  shown.eyeL += (face.tL - shown.eyeL) * ke; shown.eyeR += (face.tR - shown.eyeR) * ke;
+  const set = (id, v) => core.setParameterValueById(id, v);
+  // Live2D は 2D なので、Kalidokit の X 軸と Y 軸の回転を入れ替える
+  set("ParamAngleX", shown.yaw); set("ParamAngleY", shown.pitch); set("ParamAngleZ", shown.roll);
+  set("ParamBodyAngleX", shown.yaw * 0.3); set("ParamBodyAngleY", shown.pitch * 0.3); set("ParamBodyAngleZ", shown.roll * 0.3);
+  set("ParamEyeBallX", shown.px); set("ParamEyeBallY", shown.py);
+  set("ParamEyeLOpen", shown.eyeL); set("ParamEyeROpen", shown.eyeR);
+  set("ParamMouthForm", Math.max(-1, Math.min(1, 0.3 + face.form)));
+}
+let pz = null, pzAt = 0;
+function applyPuppet(im, core) {
+  const now = performance.now(), dt = pzAt ? Math.min(0.1, (now - pzAt) / 1000) : 0.016; pzAt = now;
+  if (im.__blink === undefined) im.__blink = im.eyeBlink || null;
+  im.eyeBlink = im.__blink || undefined;
+  const p = puppet, k = 1 - Math.exp(-dt / 0.12);   // 0.12 秒で寄せる
+  if (!pz) pz = { yaw: 0, pitch: 0, roll: 0, eyeX: 0, eyeY: 0 };
+  for (const n in pz) pz[n] += ((+p[n] || 0) - pz[n]) * k;
+  const set = (id, v) => core.setParameterValueById(id, v);
+  set("ParamAngleX", pz.yaw); set("ParamAngleY", pz.pitch); set("ParamAngleZ", pz.roll);
+  set("ParamBodyAngleX", pz.yaw * 0.3); set("ParamBodyAngleY", pz.pitch * 0.3); set("ParamBodyAngleZ", pz.roll * 0.3);
+  set("ParamEyeBallX", pz.eyeX); set("ParamEyeBallY", pz.eyeY);
+  mouthTarget = Math.max(0, Math.min(1, +p.mouth || 0));
+}
+function loadScript(src) { return new Promise((ok, ng) => { const s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = ng; document.head.appendChild(s); }); }
+// 名前に want を含むカメラを開く（既定は外付けの eMeet C980 Pro。Mac 内蔵は使わない）。機器名は一度許可を得てからでないと取れないので、開いてから選び直す
+async function openCamera(want) {
+  const size = { width: 640, height: 480 };
+  let stream = await navigator.mediaDevices.getUserMedia({ video: size, audio: false });
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const hit = cams.find(d => d.label.toLowerCase().includes(want.toLowerCase()));
+  if (hit && stream.getVideoTracks()[0].getSettings().deviceId !== hit.deviceId) {
+    stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({ video: { ...size, deviceId: { exact: hit.deviceId } }, audio: false });
+  }
+  window.__camLabel = stream.getVideoTracks()[0].label;
+  return stream;
+}
+// 使うカメラ: 汎用パレットの「カメラ モーションキャプチャ」で選んだ名前（camera.txt）。?cam= があればそちらを使う
+let trackVideo = null, camWant = "";
+async function readCameraChoice() {
+  try { const r = await fetch("camera.txt", { cache: "no-store" }); if (r.ok) return (await r.text()).trim(); } catch (e) {}
+  return "";
+}
+// 汎用パレットのリセット: 正面の向きを測り直し（押してから約 2 秒、正面を向いてもらう）、ならしの中身も空にする
+// （正面を首を傾けたまま測ってしまうと、傾いたままになるため）
+function resetTracking() {
+  calib = { n: 0, x: 0, y: 0, z: 0 }; F = makeFilters(); face = null; shown = null; winkSince = 0;
+}
+// 汎用パレットでカメラを切り替えたとき: 開き直し、正面の向きも測り直す
+async function switchCamera(name) {
+  if (!trackVideo || !name || name === camWant) return;
+  camWant = name;
+  const old = trackVideo.srcObject;
+  try {
+    trackVideo.srcObject = await openCamera(name); await trackVideo.play();
+    if (old) old.getTracks().forEach(t => t.stop());
+    resetTracking(); window.__trackError = "";
+  } catch (e) { window.__trackError = String(e); }
+}
+async function startTracking() {
+  const FM = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/";
+  await loadScript(FM + "face_mesh.js");
+  await loadScript("https://cdn.jsdelivr.net/npm/kalidokit@1.1.5/dist/kalidokit.umd.js");
+  const video = trackVideo = document.createElement("video"); video.playsInline = true; video.muted = true;
+  camWant = q.get("cam") || await readCameraChoice() || "eMeet";
+  video.srcObject = await openCamera(camWant);
+  await video.play();
+  const fm = new FaceMesh({ locateFile: f => FM + f });
+  fm.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+  fm.onResults(res => {
+    const pts = res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+    if (!pts) return;
+    rig = Kalidokit.Face.solve(pts, { runtime: "mediapipe", video }); rigAt = performance.now(); faceCount++;
+    lips = lipRatio(pts, video.videoWidth, video.videoHeight); window.__lips = lips;
+    if (calib.n < CALIB_FRAMES) {
+      const d = rig.head.degrees, k = calib.n + 1;
+      calib = { n: k, x: calib.x + (d.x - calib.x) / k, y: calib.y + (d.y - calib.y) / k, z: calib.z + (d.z - calib.z) / k };
+    }
+    updateFace(performance.now() / 1000);
+    window.__rig = rig;   // 確認用
+  });
+  // OBS で、そのソースが配信・プレビューに出ていないあいだは顔を追わない（部長のソースはいくつもあるため）
+  const loop = async () => { if (sourceActive && video.readyState >= 2) await fm.send({ image: video }); requestAnimationFrame(loop); };
+  loop();
+}
+if (TRACK) startTracking().catch(e => { window.__trackError = String(e); console.error("カメラの顔追従", e); });
+// 追従の状態を 2 秒ごとに obs-websocket で知らせる（{from: "bucho_track", cam, faces, error}。OBS の中のブラウザはログが見えないため）
+if (TRACK) setInterval(() => {
+  if (obsWs && obsWs.readyState === 1 && obsWs.identified)
+    obsWs.send(JSON.stringify({ op: 6, d: { requestType: "BroadcastCustomEvent", requestId: "t" + Date.now(),
+      requestData: { eventData: { from: "bucho_track", cam: window.__camLabel || "", camWant, faces: faceCount, lips: Math.round(lips * 1000) / 1000, mouth: Math.round(mouthTarget * 100) / 100, micOn, standAuto: STAND_AUTO, url: location.search, error: window.__trackError || "" } } } }));
+}, 2000);
+
+PIXI.live2d.Live2DModel.from(MODEL, { autoInteract: false }).then(model => {
+  const layer = new PIXI.Container();  // モデルと、モデルと一緒に色を合わせる小物（マイクスタンド）
+  layer.addChild(model);
+  app.stage.addChild(layer);
+  // 足元中心を基準に、指定の高さに合わせる
+  // 既定は顔のアップ（全身の高さ 5400px、モデルの上端を画面上端より 150px 上に出し、顔が画面中央に来る）
+  // 上半身なら h=2000・top=60、全身なら h=1000・top=80
+  const h = num("h", 5400);
+  model.scale.set(h / model.height);
+  model.anchor.set(0.5, 1);
+  model.position.set(num("x", 960), num("y", num("top", -150) + h));
+
+  clipPupilsToEyeWhite(model);
+  const im = model.internalModel, core = im.coreModel;
+  // 待機モーションの上に、首と体を左右にゆらゆら揺らす動きを足す（歌いながら体を揺らす感じ）。
+  // 物理演算より前に足さないと髪が揺れに付いてこないので、呼吸を足す処理（物理演算の直前に呼ばれる）に重ねる。
+  // ?sway=0 で揺れなし、?sway=1.5 で大きく、?tempo=1.3 で速く
+  // カメラで追うとき（既定）は、揺れは入れず、顔の値で首・体・目・口を動かす
+  const SWAY = TRACK ? 0 : num("sway", 1), TEMPO = num("tempo", 1);
+  const natural = im.updateNaturalMovements.bind(im);
+  im.updateNaturalMovements = (dt, now) => {
+    natural(dt, now);
+    if (puppet && performance.now() - puppet.at < 5000) { applyPuppet(im, core); return; }
+    if (TRACK) { applyFace(im, core); return; }
+    const t = performance.now() / 1000 * TEMPO, w = 2 * Math.PI / 3.2;  // 1往復 3.2 秒
+    const s = Math.sin(t * w), c = Math.sin(t * w - 0.9);                 // 首の傾きは体より少し遅れる
+    core.addParameterValueById("ParamAngleZ", c * 10 * SWAY);
+    core.addParameterValueById("ParamAngleX", s * 7 * SWAY);
+    core.addParameterValueById("ParamAngleY", Math.sin(t * w * 2) * 2 * SWAY);  // 振り切ったところで小さくうなずく
+    core.addParameterValueById("ParamBodyAngleX", s * 5 * SWAY);
+    core.addParameterValueById("ParamBodyAngleZ", c * 4 * SWAY);
+  };
+  // 口は毎フレーム、カメラから決めた目標値へなめらかに寄せる（顔の値は飛び飛びに来るので、そのままだと段がつく）
+  let last = performance.now(), shown = 0;
+  im.on("beforeModelUpdate", () => {
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const k = 1 - Math.exp(-dt * (mouthTarget > mouth ? 35 : 25));  // 開くのは速く、閉じるのも小さい動きが見える速さで
+    mouth += (mouthTarget - mouth) * k;
+    // いちばん大きい口（1.0）は振り切ったときだけ。0.99 以下は 1 つ下の段階（0.75）で止める。
+    // 0.75 と 1.0 のあいだは一気に飛ばさず、0.15 秒ほどかけて寄せる（あいだの形もモデルにある）
+    const want = mouth > 0.99 ? 1 : Math.min(mouth, 0.75);
+    if (want > 0.75 || shown > 0.75) shown += (want - shown) * (1 - Math.exp(-dt * 20));
+    else shown = want;
+    core.setParameterValueById("ParamMouthOpenY", shown);
+  });
+  if (q.get("stand") === "1" || STAND_AUTO) micStand(model, layer);
+  if (q.get("look") === "night") nightLook(layer);
+  if (OUTLINES[q.get("outline")]) outlineLook(layer, OUTLINES[q.get("outline")]);
+}).catch(e => { document.body.insertAdjacentHTML("beforeend", `<pre style="color:#f66;font-size:28px">${e}</pre>`); });
+
+// ---- マイクスタンドを握って歌う版（?stand=1） ----
+// 絵は mic_stand/ の PNG（Codex で描いた、マイクとスタンドと、それを握る手と袖）。?stand_mic= で選ぶ
+//   vintage（既定）: クロームの長丸のマイクの頭を、手の甲を前にして人差し指を添えて持つ
+//   condenser: サスペンションに吊ったコンデンサマイク
+//   dynamic: 丸い網の頭のハンドマイクをクリップに挟んだもの
+// マイクの頭は、毎フレーム口（ArtMesh48: 下唇と口の輪郭）の少し下へ、少し遅れて付いていく。
+// スタンドの棒は画面のずっと下の一点を向くように傾け、体を揺らすとスタンドごと揺れて見えるようにする
+const STANDS = {
+  vintage: {
+    src: "mic_stand/vintage.png",
+    grille: { x: 0.428, y: 0.171 },  // 絵の中のマイクの上の縁（細かい歯の輪）の中心。長丸の頭には人差し指だけを掛け、残りの指は首を握る
+    palm: 285,                    // 絵の中の手の甲の幅（人差し指と小指の付け根のあいだ, px）。大きさはこれで決める。頭の幅は 247px（手の甲の 0.87 倍）
+    tilt: 0,
+    dx: 0, dy: 40, size: 1.0,     // 縁が下唇のすぐ下に来る
+  },
+  condenser: {
+    src: "mic_stand/condenser.png",
+    grille: { x: 0.437, y: 0.156 },  // 絵の中のマイクの網の上半分の中心（絵の幅と高さに対する割合）
+    grilleW: 0.18,                // 絵の幅に対する網の幅
+    tilt: 0,                      // 絵の棒の傾き（ラジアン。右に倒れていれば正）
+    dx: -40, dy: 70, size: 1.0,   // stand_dx / stand_dy / stand_size の既定値。縦に長いので小さめにして、握る手を画面に入れる
+  },
+  dynamic: {
+    src: "mic_stand/mic_stand.png",
+    grille: { x: 0.503, y: 0.183 },  // マイクは右上を向いている
+    grilleW: 0.24,
+    tilt: 0,
+    dx: -40, dy: 95, size: 1.35,
+  },
+};
+function micStand(model, layer) {
+  const im = model.internalModel, JICHO = q.get("model") === "jicho";   // 次長は描画部品の名前が違う（口: Mesh_mouth_pad、顔: Mesh_face）
+  const MOUTH_ID = JICHO ? "Mesh_mouth_pad" : "ArtMesh48", FACE_ID = JICHO ? "Mesh_face" : "ArtMesh56";
+  const mouthIdx = im.coreModel.getDrawableIndex(MOUTH_ID);
+  const mouth = () => {
+    const b = im.getDrawableBounds(mouthIdx, {});
+    const g = model.toGlobal(new PIXI.Point(b.x + b.width / 2, b.y + b.height / 2));
+    return { x: g.x, y: g.y, w: b.width * model.scale.x };
+  };
+  const STAND = STANDS[q.get("stand_mic")] || STANDS.vintage;
+  const DX = num("stand_dx", STAND.dx), DY = num("stand_dy", STAND.dy);  // 口の中心からマイクの頭の中心までのずれ
+  // palm のある絵は、手の甲の幅を顔の幅（ArtMesh56）の 0.6 倍にする（人の手の甲 8.5cm ÷ 顔の幅 14cm）。
+  // stand_size はそれに掛ける倍率。palm のない絵は、マイクの頭の幅 ÷ 口の幅
+  const SIZE = num("stand_size", STAND.size);
+  const faceW = () => im.getDrawableBounds(im.coreModel.getDrawableIndex(FACE_ID), {}).width * model.scale.x;
+  PIXI.Texture.fromURL(STAND.src).then(tex => {
+    const s = new PIXI.Sprite(tex);
+    s.anchor.set(STAND.grille.x, STAND.grille.y);
+    if (STAND_AUTO) s.alpha = micOn ? 1 : 0;
+    layer.addChild(s);
+    const m0 = mouth();
+    s.scale.set(STAND.palm ? faceW() * 0.6 * SIZE / STAND.palm : m0.w * SIZE / (tex.width * STAND.grilleW));
+    const pivot = { x: m0.x - 120, y: 2600 };  // 棒が向かう床の一点（画面のずっと下）
+    let x = m0.x + DX, y = m0.y + DY;
+    const place = () => {
+      s.position.set(x, y);
+      s.rotation = Math.atan2(x - pivot.x, pivot.y - y) - STAND.tilt;
+    };
+    place();
+    app.ticker.add(() => {
+      const m = mouth(), k = 1 - Math.exp(-app.ticker.deltaMS / 1000 * 8);
+      x += (m.x + DX - x) * k; y += (m.y + DY - y) * k;
+      place();
+      if (STAND_AUTO) s.alpha += ((micOn ? 1 : 0) - s.alpha) * (1 - Math.exp(-app.ticker.deltaMS / 1000 * 6));   // 0.4 秒ほどで出す・消す
+    });
+  });
+}
+
+// ---- 夜の背景になじませる見た目（?look=night） ----
+// 部長は昼の白い光で塗られていて、青紫の夜の背景から浮いて見える。そこで
+//   色合わせ: 明るさと彩度を落とし、青紫を掛ける
+//   縁の光: 後ろのオーロラから当たる水色の光を、シルエットの内側の縁に足す（上ほど強い）
+//   ライトラップ: 縁の少し内側まで、背景の青をにじませる
+//   後光: シルエットの外に、ぼんやりした青い光を出す
+// をモデルに掛けるフィルター1枚で行い、その上に画面下の霧と光の粒を重ねる
+const NIGHT_FRAG = `
+precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform highp vec4 inputSize;    // 頂点シェーダーと同じ精度にしないと結合に失敗して何も描かれない
+uniform highp vec4 outputFrame;
+uniform vec4 inputClamp;
+uniform float uGrade, uRim, uWrap, uGlow;
+float ring(float r) {  // 半径 r ピクセルの円周上 12 点の不透明度の平均
+  float s = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float t = float(i) * 0.5236;
+    vec2 uv = clamp(vTextureCoord + vec2(cos(t), sin(t)) * r * inputSize.zw, inputClamp.xy, inputClamp.zw);
+    s += texture2D(uSampler, uv).a;
+  }
+  return s / 12.0;
+}
+void main() {
+  vec4 c = texture2D(uSampler, vTextureCoord);
+  float a = c.a;
+  float near = (ring(3.0) + ring(6.0)) * 0.5;
+  float far = (ring(14.0) + ring(30.0) + ring(50.0)) / 3.0;
+  vec3 col = a > 0.0 ? c.rgb / a : vec3(0.0);
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, pow(mix(vec3(l), col, 0.75) * vec3(0.66, 0.72, 0.92), vec3(1.05)), uGrade);
+  float y = (vTextureCoord.y * inputSize.y + outputFrame.y) / 1080.0;
+  col += vec3(0.55, 0.85, 1.0) * clamp((1.0 - near) * 4.0, 0.0, 1.0) * mix(1.0, 0.3, y) * 0.9 * uRim;
+  col = mix(col, vec3(0.30, 0.42, 0.80), clamp((1.0 - far) * 3.0, 0.0, 1.0) * 0.45 * uWrap);
+  float g = far * (1.0 - a) * 0.35 * uGlow;
+  gl_FragColor = vec4(col * a, a) + vec4(vec3(0.25, 0.45, 0.8) * g, g * 0.6);
+}`;
+
+function nightLook(target) {
+  const f = new PIXI.Filter(undefined, NIGHT_FRAG, {
+    uGrade: num("grade", 0.6), uRim: num("rim", 1), uWrap: num("wrap", 1), uGlow: num("glow", 1) });
+  f.padding = 60;
+  f.resolution = RES;
+  target.filters = [f];
+
+  // 霧: 画面の下 300px に、背景の霧と同じ薄紫を下ほど濃く重ねる。
+  // OBS でこのページを縮めて置いても霧の端が切れて見えないよう、左右の端も薄くする
+  const FOG = num("fog", 1);
+  if (FOG > 0) {
+    const cv = document.createElement("canvas"); cv.width = 192; cv.height = 300;
+    const g = cv.getContext("2d");
+    for (let y = 0; y < 300; y++) for (let x = 0; x < 192; x++) {
+      const side = Math.min(1, Math.min(x, 191 - x) / 48);
+      g.fillStyle = `rgba(140,140,217,${Math.pow(y / 300, 1.5) * 0.55 * FOG * side})`;
+      g.fillRect(x, y, 1, 1);
+    }
+    const fog = new PIXI.Sprite(PIXI.Texture.from(cv));
+    fog.position.set(0, 780); fog.width = 1920; fog.height = 300;
+    app.stage.addChild(fog);
+  }
+
+  // 光の粒: 部長の周り（左右の端を除いた画面全体）を、ゆっくり上へ漂いながらまたたく
+  const N = num("sparks", 70);
+  const dot = document.createElement("canvas"); dot.width = dot.height = 16;
+  const dg = dot.getContext("2d"), grad = dg.createRadialGradient(8, 8, 0, 8, 8, 8);
+  grad.addColorStop(0, "rgba(225,238,255,1)"); grad.addColorStop(0.35, "rgba(225,238,255,0.8)"); grad.addColorStop(1, "rgba(225,238,255,0)");
+  dg.fillStyle = grad; dg.fillRect(0, 0, 16, 16);
+  const tex = PIXI.Texture.from(dot), sparks = [];
+  for (let i = 0; i < N; i++) {
+    const s = new PIXI.Sprite(tex);
+    s.anchor.set(0.5);
+    s.x = 200 + Math.random() * 1520; s.y = Math.random() * 1080;
+    s.scale.set(0.3 + Math.random() * 0.7);
+    s.vy = 12 + Math.random() * 28; s.ph = Math.random() * 6.28; s.sp = 1 + Math.random() * 2;
+    app.stage.addChild(s); sparks.push(s);
+  }
+  app.ticker.add(() => {
+    const dt = app.ticker.deltaMS / 1000, t = performance.now() / 1000;
+    for (const s of sparks) {
+      s.y -= s.vy * dt; s.x += Math.sin(t * 0.5 + s.ph) * 8 * dt;
+      if (s.y < -10) { s.y = 1090; s.x = 200 + Math.random() * 1520; }
+      s.alpha = 0.45 + 0.45 * Math.sin(t * s.sp + s.ph);
+    }
+  });
+}
+
+// ---- 白い縁取り（?outline=strong） ----
+// シルエットを uW ピクセル太らせた形を白で塗り、その外へ uGlow ピクセルの白い光をぼかして出す。
+// モデルはその上にそのまま描く。?look=night の後に掛けるので、白は色合わせされない。
+// 夜の見た目の後光は薄い（不透明度 0.2 ほど）ので、不透明度 0.5 を境に形を取り、後光は太らせない
+const OUTLINE_FRAG = `
+precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform highp vec4 inputSize;
+uniform vec4 inputClamp;
+uniform float uW, uGlow, uGlowA;
+float solid(vec2 uv) {
+  return smoothstep(0.35, 0.65, texture2D(uSampler, clamp(uv, inputClamp.xy, inputClamp.zw)).a);
+}
+float reach(float r) {  // 半径 r ピクセルの円周上 24 点で、形に届く点があるか（最大値）
+  float m = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float t = float(i) * 0.2618;
+    m = max(m, solid(vTextureCoord + vec2(cos(t), sin(t)) * r * inputSize.zw));
+  }
+  return m;
+}
+float spread(float r) {  // 半径 r ピクセルの円周上 16 点の平均（光のぼかし用）
+  float s = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float t = float(i) * 0.3927 + 0.2;
+    s += solid(vTextureCoord + vec2(cos(t), sin(t)) * r * inputSize.zw);
+  }
+  return s / 16.0;
+}
+void main() {
+  vec4 c = texture2D(uSampler, vTextureCoord);
+  // 線: 内側から外側まで 4 段の半径で調べる（細い髪の先でも線が途切れないように）
+  float line = max(max(reach(uW * 0.25), reach(uW * 0.5)), max(reach(uW * 0.75), reach(uW)));
+  line = max(line, solid(vTextureCoord));
+  float glow = (spread(uW + uGlow * 0.3) + spread(uW + uGlow * 0.65) + spread(uW + uGlow)) / 3.0;
+  glow = clamp(glow * 1.6, 0.0, 1.0) * uGlowA;
+  float w = max(line, glow);
+  // 白（不透明度 w）の上にモデルを重ねる。どちらも乗算済みアルファ
+  gl_FragColor = c + vec4(vec3(1.0) * w, w) * (1.0 - c.a);
+}`;
+
+// ---- 白い縁取り・正確な距離版（?outline=hd） ----
+// 上の版は円周上の 24 点で形を探すので、線の外側が多角形になり、毛先に櫛のようなギザギザが出る。
+// こちらは画素ごとに「いちばん近い形の画素までのずれ」をジャンプフラッディング法で求め、その距離で塗る。
+//   種まき: 不透明度 0.5 以上の画素は、ずれ 0 を持つ
+//   飛び石: 歩幅を半分ずつにしながら、周り 8 点が持つずれから最も近いものを受け継ぐ（約 log2(半径) 回）
+//   仕上げ: 距離が線の太さ以下なら白（端の 1 ピクセルで濃さを抜く）、その外は距離に応じてなめらかに薄くなる光
+// ずれは RGBA8 の 2 バイトずつに 1/32 ピクセル刻みで入れる（x を r と g、y を b と a）。値 65535 は「まだ無い」
+const JFA_COMMON = `
+precision highp float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform vec4 inputSize;
+uniform vec4 inputClamp;
+float dec1(vec2 b) { return (floor(b.x * 255.0 + 0.5) * 256.0 + floor(b.y * 255.0 + 0.5)) / 32.0 - 1024.0; }
+vec2 enc1(float v) { float n = floor((v + 1024.0) * 32.0 + 0.5); float h = floor(n / 256.0); return vec2(h, n - h * 256.0) / 255.0; }
+bool none(vec4 t) { return t.r > 0.999 && t.g > 0.999; }
+vec2 dec(vec4 t) { return vec2(dec1(t.rg), dec1(t.ba)); }
+vec4 enc(vec2 o) { return vec4(enc1(o.x), enc1(o.y)); }
+const vec4 NONE = vec4(1.0);
+`;
+const JFA_SEED = JFA_COMMON + `
+void main() { gl_FragColor = texture2D(uSampler, vTextureCoord).a >= 0.5 ? enc(vec2(0.0)) : NONE; }`;
+const JFA_STEP = JFA_COMMON + `
+uniform float uStep;  // 歩幅（論理ピクセル）
+void main() {
+  vec2 best = vec2(0.0); float bd = 1e20;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 o = vec2(float(i), float(j)) * uStep;
+    vec2 uv = vTextureCoord + o * inputSize.zw;
+    if (uv.x < inputClamp.x || uv.y < inputClamp.y || uv.x > inputClamp.z || uv.y > inputClamp.w) continue;
+    vec4 t = texture2D(uSampler, uv);
+    if (none(t)) continue;
+    vec2 off = dec(t) + o;
+    float d = dot(off, off);
+    if (d < bd) { bd = d; best = off; }
+  }
+  gl_FragColor = bd < 1e19 ? enc(best) : NONE;
+}`;
+const JFA_FINAL = JFA_COMMON + `
+uniform sampler2D uOrig;
+uniform float uW, uGlow, uGlowA, uAA;
+void main() {
+  vec4 c = texture2D(uOrig, vTextureCoord);
+  vec4 t = texture2D(uSampler, vTextureCoord);
+  float d = none(t) ? 1e5 : length(dec(t));
+  float line = clamp((uW - d) / uAA + 0.5, 0.0, 1.0);
+  float g = 1.0 - smoothstep(0.0, uGlow, d - uW);
+  float w = max(line, g * g * uGlowA);
+  gl_FragColor = c + vec4(vec3(1.0) * w, w) * (1.0 - c.a);
+}`;
+
+class ExactOutlineFilter extends PIXI.Filter {
+  constructor(W, G, A) {
+    super();
+    this.W = W; this.G = G;
+    this.seed = new PIXI.Filter(undefined, JFA_SEED);
+    this.step = new PIXI.Filter(undefined, JFA_STEP, { uStep: 1 });
+    this.final = new PIXI.Filter(undefined, JFA_FINAL, { uW: W, uGlow: G, uGlowA: A, uAA: 1, uOrig: PIXI.Texture.EMPTY });
+  }
+  apply(fm, input, output, clearMode) {
+    const px = 1 / RES;  // 1 物理ピクセルの論理ピクセル数
+    let a = fm.getFilterTexture(), b = fm.getFilterTexture();
+    fm.applyFilter(this.seed, input, a, PIXI.CLEAR_MODES.CLEAR);
+    let st = 1; while (st < (this.W + this.G) * RES) st *= 2;
+    for (; st >= 1; st /= 2) {
+      this.step.uniforms.uStep = st * px;
+      fm.applyFilter(this.step, a, b, PIXI.CLEAR_MODES.CLEAR);
+      [a, b] = [b, a];
+    }
+    this.step.uniforms.uStep = px;  // 最後に歩幅 1 をもう一度（取りこぼしを減らす）
+    fm.applyFilter(this.step, a, b, PIXI.CLEAR_MODES.CLEAR);
+    [a, b] = [b, a];
+    this.final.uniforms.uOrig = input;
+    this.final.uniforms.uAA = Math.max(px, 0.5);
+    fm.applyFilter(this.final, a, output, clearMode);
+    fm.returnFilterTexture(a); fm.returnFilterTexture(b);
+  }
+}
+
+// 縁取りの強さの預け値。w: 線の太さ、glow: 光の広がり（ピクセル）、glowA: 光の濃さ、exact: 正確な距離で描く
+const OUTLINES = {
+  strong: { w: 12, glow: 28, glowA: 0.5 },               // 白い縁取り（強）
+  hd: { w: 12, glow: 28, glowA: 0.5, exact: true },      // 白い縁取り（高精細）。?res=2 と合わせて使う
+};
+
+function outlineLook(target, o) {
+  const W = num("ol_w", o.w), G = num("ol_glow", o.glow), A = num("ol_glow_a", o.glowA);
+  const f = o.exact ? new ExactOutlineFilter(W, G, A)
+                    : new PIXI.Filter(undefined, OUTLINE_FRAG, { uW: W, uGlow: G, uGlowA: A });
+  f.padding = W + G + 4;
+  f.resolution = RES;
+  target.filters = [...(target.filters || []), f];
+}
+
+// ---- obs-websocket: カメラ追従の状態を知らせる。?stand=auto のときは、テレビの再生状態も受ける ----
+async function sha256b64(s) {
+  if (crypto.subtle) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return btoa(String.fromCharCode(...new Uint8Array(buf)));
+  }
+  return sha256Fallback(s);
+}
+function connectObs() {
+  if ((!TRACK && !STAND_AUTO) || !window.OBS_WS) return;   // カメラの切り替え（汎用パレット）とテレビの状態を受けるため General を購読する
+  const ws = new WebSocket(OBS_WS.url); obsWs = ws;
+  ws.onmessage = async ev => {
+    const m = JSON.parse(ev.data);
+    if (m.op === 0) {  // Hello → Identify
+      const d = { rpcVersion: 1, eventSubscriptions: 1 };   // 1 は General（CustomEvent が入る）
+      if (m.d.authentication) {
+        const { salt, challenge } = m.d.authentication;
+        d.authentication = await sha256b64((await sha256b64(OBS_WS.password + salt)) + challenge);
+      }
+      ws.send(JSON.stringify({ op: 1, d }));
+    } else if (m.op === 2) {
+      ws.identified = true;
+      if (STAND_AUTO) ws.send(JSON.stringify({ op: 6, d: { requestType: "BroadcastCustomEvent", requestId: "hello",
+        requestData: { eventData: { to: "utachaoh", cmd: "hello" } } } }));   // テレビに今の状態を聞く
+    } else if (m.op === 5 && m.d.eventType === "CustomEvent") {
+      const e = m.d.eventData;
+      if (STAND_AUTO && e && e.from === "utachaoh_tv") micOn = e.mode === "playing" || e.mode === "paused";
+      if (TRACK && e && e.to === "bucho" && e.cmd === "camera") switchCamera(e.name);
+      if (TRACK && e && e.to === "bucho" && e.cmd === "reset") resetTracking();
+      if (e && e.to === "bucho" && e.cmd === "puppet") puppet = e.on === false ? null : { ...e, at: performance.now() };
+    }
+  };
+  ws.onclose = () => setTimeout(connectObs, 3000);
+}
+connectObs();
+
+// crypto.subtle が使えない環境向けの SHA-256（結果は base64）
+function sha256Fallback(str) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const bytes = Array.from(new TextEncoder().encode(str)), l = bytes.length * 8;
+  bytes.push(0x80); while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(Math.floor(l / 2 ** (i * 8)) & 0xff);
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = [];
+    for (let i = 0; i < 16; i++) w[i] = (bytes[o+i*4] << 24) | (bytes[o+i*4+1] << 16) | (bytes[o+i*4+2] << 8) | bytes[o+i*4+3];
+    for (let i = 16; i < 64; i++) {
+      const s0 = r(w[i-15], 7) ^ r(w[i-15], 18) ^ (w[i-15] >>> 3), s1 = r(w[i-2], 17) ^ r(w[i-2], 19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      [h, g, f, e, d, c, b, a] = [g, f, e, (d + t1) | 0, c, b, a, (t1 + t2) | 0];
+    }
+    H = H.map((v, i) => (v + [a, b, c, d, e, f, g, h][i]) | 0);
+  }
+  const out = []; H.forEach(v => out.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255));
+  return btoa(String.fromCharCode(...out));
+}
+</script>
+</body>
+</html>

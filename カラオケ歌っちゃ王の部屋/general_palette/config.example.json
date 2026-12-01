@@ -1,0 +1,10 @@
+{
+  "obsUrl": "ws://127.0.0.1:4455",
+  "obsPassword": "",
+  "obsPasswordFile": "~/.config/obs-studio-mcp/credentials.json",
+  "dataDir": "../palette",
+  "cameraFile": "../avatar/camera.txt",
+  "micName": "Yeti",
+  "altMicUid": "HORI",
+  "monitorOutputName": "CalDigit"
+}
