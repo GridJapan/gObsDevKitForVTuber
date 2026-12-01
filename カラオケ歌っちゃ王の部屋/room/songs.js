@@ -1,7 +1,9 @@
-// make_songs.py が書く。歌っちゃ王の Vaundy の曲（ガイドあり・ガイドなしの動画 ID）
+// make_songs.py が書く。歌っちゃ王の曲（ガイドあり・ガイドなしの動画 ID）
+const SONGS_ARTIST = "Vaundy";
 const SONGS = [
  {
   "title": "踊り子",
+  "artist": "Vaundy",
   "guide": "lFKHTOEYffY",
   "noguide": "pBto_hEuhC8",
   "yomi": "おどりこ",
@@ -9,6 +11,7 @@ const SONGS = [
  },
  {
   "title": "怪獣の花唄",
+  "artist": "Vaundy",
   "guide": "-SfzSPVvK8I",
   "noguide": "DIDDqkR1FPc",
   "yomi": "かいじゅうのはなうた",
@@ -16,6 +19,7 @@ const SONGS = [
  },
  {
   "title": "かげろう",
+  "artist": "Vaundy",
   "guide": "YLkykdlhU14",
   "noguide": "yDHRhrqAAx4",
   "yomi": "かげろう",
@@ -23,6 +27,7 @@ const SONGS = [
  },
  {
   "title": "恋風邪にのせて",
+  "artist": "Vaundy",
   "guide": "pp9lofnNflQ",
   "noguide": "WfpPK2ZchTQ",
   "yomi": "こいかぜにのせて",
@@ -30,6 +35,7 @@ const SONGS = [
  },
  {
   "title": "再会",
+  "artist": "Vaundy",
   "guide": "XU4ID5zEY14",
   "noguide": "vdXQTpX0iig",
   "yomi": "さいかい",
@@ -37,6 +43,7 @@ const SONGS = [
  },
  {
   "title": "常熱",
+  "artist": "Vaundy",
   "guide": "9d4pPkvUy2E",
   "noguide": "cAuNlC_xAt4",
   "yomi": "じょうねつ",
@@ -44,6 +51,7 @@ const SONGS = [
  },
  {
   "title": "しわあわせ",
+  "artist": "Vaundy",
   "guide": "Eal7zHXN6Gc",
   "noguide": "j-Sxo6gEvXU",
   "yomi": "しわあわせ",
@@ -51,6 +59,7 @@ const SONGS = [
  },
  {
   "title": "世界の秘密",
+  "artist": "Vaundy",
   "guide": "gqWTz4Kzm6E",
   "noguide": "jA-sBFdRWBs",
   "yomi": "せかいのひみつ",
@@ -58,6 +67,7 @@ const SONGS = [
  },
  {
   "title": "そんなbitterな話",
+  "artist": "Vaundy",
   "guide": "IRs0NF481mc",
   "noguide": "RTzEqXMc2mg",
   "yomi": "そんなびたーなはなし",
@@ -65,6 +75,7 @@ const SONGS = [
  },
  {
   "title": "タイムパラドックス",
+  "artist": "Vaundy",
   "guide": "XFr1lH9ATCc",
   "noguide": "MDh2LP50v6g",
   "yomi": "たいむぱらどっくす",
@@ -72,6 +83,7 @@ const SONGS = [
  },
  {
   "title": "CHAINSAW BLOOD",
+  "artist": "Vaundy",
   "guide": "OSNjn5goe_s",
   "noguide": "AbBVDH7pfDo",
   "yomi": "ちぇーんそーぶらっど",
@@ -79,6 +91,7 @@ const SONGS = [
  },
  {
   "title": "東京フラッシュ",
+  "artist": "Vaundy",
   "guide": "ByDdpwo0dlw",
   "noguide": "KUWFJc9Lh7I",
   "yomi": "とうきょうふらっしゅ",
@@ -86,6 +99,7 @@ const SONGS = [
  },
  {
   "title": "Tokimeki",
+  "artist": "Vaundy",
   "guide": "HEfxIcxqSU4",
   "noguide": "smLAnCnUNp8",
   "yomi": "ときめき",
@@ -93,6 +107,7 @@ const SONGS = [
  },
  {
   "title": "トドメの一撃",
+  "artist": "Vaundy",
   "guide": "OP21jS37MZY",
   "noguide": "6FV29YC-QIo",
   "yomi": "とどめのいちげき",
@@ -100,6 +115,7 @@ const SONGS = [
  },
  {
   "title": "飛ぶ時",
+  "artist": "Vaundy",
   "guide": "FPsSB7jDdLs",
   "noguide": "WMcFJNIMLng",
   "yomi": "とぶとき",
@@ -107,6 +123,7 @@ const SONGS = [
  },
  {
   "title": "泣き地蔵",
+  "artist": "Vaundy",
   "guide": "lNBsbe0i1jI",
   "noguide": "gtvgwLm4RqI",
   "yomi": "なきじぞう",
@@ -114,6 +131,7 @@ const SONGS = [
  },
  {
   "title": "napori",
+  "artist": "Vaundy",
   "guide": "2SgYznYoiOc",
   "noguide": "nQ0CACXqylE",
   "yomi": "なぽり",
@@ -121,6 +139,7 @@ const SONGS = [
  },
  {
   "title": "走れSAKAMOTO",
+  "artist": "Vaundy",
   "guide": "WTWeWzJUigc",
   "noguide": "IlE4kTJjdjk",
   "yomi": "はしれさかもと",
@@ -128,6 +147,7 @@ const SONGS = [
  },
  {
   "title": "裸の勇者",
+  "artist": "Vaundy",
   "guide": "GSuYKZsBd-0",
   "noguide": "E4cB0nW0EPU",
   "yomi": "はだかのゆうしゃ",
@@ -135,6 +155,7 @@ const SONGS = [
  },
  {
   "title": "花占い",
+  "artist": "Vaundy",
   "guide": "-JVt8BsPBXw",
   "noguide": "WDTgxc6DYZY",
   "yomi": "はなうらない",
@@ -142,6 +163,7 @@ const SONGS = [
  },
  {
   "title": "風神",
+  "artist": "Vaundy",
   "guide": "WjHFW8ny-74",
   "noguide": "hP8gnAVWTgM",
   "yomi": "ふうじん",
@@ -149,6 +171,7 @@ const SONGS = [
  },
  {
   "title": "不可幸力",
+  "artist": "Vaundy",
   "guide": "vBqW-HqqJUE",
   "noguide": "GnqFc1Ui-rg",
   "yomi": "ふかこうりょく",
@@ -156,6 +179,7 @@ const SONGS = [
  },
  {
   "title": "僕にはどうしてわかるんだろう",
+  "artist": "Vaundy",
   "guide": "mmQBtSlGqKo",
   "noguide": "hBmJ5OovPtU",
   "yomi": "ぼくにはどうしてわかるんだろう",
@@ -163,6 +187,7 @@ const SONGS = [
  },
  {
   "title": "ホムンクルス",
+  "artist": "Vaundy",
   "guide": "YTVs-E_p02w",
   "noguide": "OALeLRhfatk",
   "yomi": "ほむんくるす",
@@ -170,6 +195,7 @@ const SONGS = [
  },
  {
   "title": "まぶた",
+  "artist": "Vaundy",
   "guide": "2R9ViydX_jc",
   "noguide": "_R8_ZkWeX8E",
   "yomi": "まぶた",

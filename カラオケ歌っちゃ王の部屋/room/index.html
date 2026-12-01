@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   ルーム_歌っちゃ王練習部屋 の背景（OBS ブラウザソース 1920x1080 用）。カラオケボックスの個室で、壁のテレビに選曲画面と
-  YouTube のカラオケ歌っちゃ王の動画（Vaundy の曲）を映す。音はこのブラウザソースの音として OBS に入る（モニターして CalDigit に出す）。
+  YouTube のカラオケ歌っちゃ王の動画（初期値は Vaundy の曲。../make_songs.py でほかのアーティストにできる）を映す。音はこのブラウザソースの音として OBS に入る（モニターして CalDigit に出す）。
   部屋の絵 room.png はテレビの画面だけ透明（key_tv.py）。その下に、テレビの画面の範囲（tv.js）で選曲画面と動画を置く。
   操作は、リモコン（../utachaoh_remote/）から obs-websocket の BroadcastCustomEvent で受ける（{to: "utachaoh", cmd: ...}）。
     select {index}      選曲画面のカーソルを動かす
@@ -32,7 +32,7 @@
   手前のテーブル（グラス・タブレット・マイク）は別の層（#table、table.png・table_teal.png）にしてあり、部屋の絵はテーブルのない room_notable.png・room_notable_teal.png。
   寄っている間は、テーブルの層だけ別に 1.25 倍にして左下へ置き（TABLE_ZOOM）、タブレットとその液晶を画面の左に入れる。部長は寄っている間 LEFT（../avatar_bucho/places.json の left_dx だけ左）。
   液晶パネルとドリンクの動き（#drinks）はテーブルの層の中なので、一緒に動く。4 枚の絵は make_table.py が作る。
-  曲の一覧は songs.js（make_songs.py が ../../カラオケ歌っちゃ王/Vaundy楽曲一覧.md から作る）。
+  曲の一覧は songs.js（../make_songs.py が、歌っちゃ王のチャンネルの動画の題名から作る。見出しのアーティスト名は SONGS_ARTIST）。
 -->
 <html lang="ja">
 <head>
@@ -139,7 +139,7 @@
 <div id="stage">
 <div id="tv">
   <div id="menu">
-    <div class="head"><b>Vaundy</b><span class="guide" id="guide"></span></div>
+    <div class="head"><b id="artistName">Vaundy</b><span class="guide" id="guide"></span></div>
     <div id="list"></div>
   </div>
   <div id="player"><div id="yt"></div></div>
@@ -574,6 +574,8 @@ function moveBucho(to) {
   step();
 }
 
+const ARTIST = typeof SONGS_ARTIST === "string" ? SONGS_ARTIST : "Vaundy";   // 選曲画面の見出し（songs.js が書く。古い songs.js なら Vaundy）
+document.getElementById("artistName").textContent = ARTIST;
 const st = { index: 0, guide: false, mode: "menu", playing: null, key: 0, autoReturn: true };   // mode: menu | playing | paused | ended。ガイドメロは既定でなし
 function drawMenu() {
   const top = Math.max(0, Math.min(SONGS.length - ROWS, st.index - Math.floor(ROWS / 2)));
@@ -600,7 +602,7 @@ function play(index, guide) {
   } else player.loadVideoById(st.playing.id);
   playerBox.classList.add("on");
   showLink(st.playing.id);
-  banner.textContent = `${s.title} / Vaundy`;
+  banner.textContent = `${s.title} / ${s.artist || ARTIST}`;
   banner.classList.add("on"); setTimeout(() => banner.classList.remove("on"), 6000);
   send();
 }

@@ -26,7 +26,7 @@ GridJapan の環境で、歌っちゃ王の歌枠に使っている OBS の背�
 | --- | --- |
 | `index.html` | ページ本体（1920x1080） |
 | `obs_link.js` | obs-websocket につなぐ部品（パレットとの合図のやりとり） |
-| `songs.js` / `songs.json` | 曲の一覧（題名・読み・長さと、歌っちゃ王の動画の ID。ID は YouTube のリンクで、動画そのものではない）。GridJapan の担当者が歌う Vaundy の曲 |
+| `songs.js` / `songs.json` | 曲の一覧（題名・アーティスト・読み・長さと、歌っちゃ王の動画の ID。ID は YouTube のリンクで、動画そのものではない）。初期値は Vaundy の 25 曲。ほかのアーティストへの入れ替えは [../songs/](../songs/README.md) |
 | `tv.js` | 部屋の絵の中のテレビの位置 |
 | `room_notable.png` ほか 3 枚 | 部屋とテーブルの絵（GridJapan が Codex の画像生成で描いたもの。歌っちゃ王の素材ではない） |
 | `config.example.js` | 設定の見本 |
