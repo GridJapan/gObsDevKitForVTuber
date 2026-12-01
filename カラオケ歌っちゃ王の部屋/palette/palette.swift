@@ -1465,14 +1465,17 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     // ==== 曲を選ぶ ====
     func buildSongs(_ v: NSView) {
         table = NSTableView()
-        let col = NSTableColumn(identifier: .init("t")); col.width = 210; table.addTableColumn(col)
+        let col = NSTableColumn(identifier: .init("t")); col.width = 176; table.addTableColumn(col)
         table.headerView = nil; table.rowHeight = 18; table.intercellSpacing = NSSize(width: 3, height: 1); table.style = .plain   // 1 行 19px。上下の余白を付けない見た目
         table.dataSource = self; table.delegate = self
         table.target = self; table.doubleAction = #selector(playSelected)
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 6, width: 234, height: 133))   // テレビの曲リストと同じ 7 曲分（19px × 7）
+        let scroll = NSScrollView(frame: NSRect(x: 8, y: 6, width: 198, height: 133))   // テレビの曲リストと同じ 7 曲分（19px × 7）。右に ▲▼ のボタン
         scroll.contentInsets = NSEdgeInsetsZero; scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.borderType = .noBorder
         v.addSubview(scroll)
+        // ▲▼: 1 曲ずつカーソルを動かす（パレットの一覧とテレビの選曲画面の両方がスクロールする。2026-12-01）
+        let upB = button(v, "▲", #selector(songUp), NSRect(x: 210, y: 73, width: 34, height: 66)); upB.bezelStyle = .regularSquare; upB.toolTip = "1 曲上へ"
+        let downB = button(v, "▼", #selector(songDown), NSRect(x: 210, y: 6, width: 34, height: 66)); downB.bezelStyle = .regularSquare; downB.toolTip = "1 曲下へ"
         // 見出しの右に「ガイドメロ あり」。操作の枠の「ガイドメロ あり／なし」と同じもの（どちらを変えても両方がそろう）
         guideCheck = NSButton(checkboxWithTitle: "ガイドメロ あり", target: self, action: #selector(guideChecked))
         guideCheck.frame = NSRect(x: 130, y: 142, width: 114, height: 18); guideCheck.controlSize = .small; guideCheck.font = .systemFont(ofSize: 11)
@@ -1486,7 +1489,14 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         let f = NSTextField(labelWithString: String(format: "%02d  ", row + 1) + songs[row].title)
         f.font = .systemFont(ofSize: 12); return f
     }
-    func tableViewSelectionDidChange(_ n: Notification) {   // クリックでテレビのカーソルを動かす
+    @objc func songUp() { moveSong(-1) }
+    @objc func songDown() { moveSong(1) }
+    func moveSong(_ d: Int) {   // 選んでいる曲を d 曲ずらす（端で止まる）。選び直すと tableViewSelectionDidChange がテレビのカーソルを動かす
+        guard !songs.isEmpty else { return }
+        let r = max(0, min(songs.count - 1, (table.selectedRow < 0 ? 0 : table.selectedRow + d)))
+        table.selectRowIndexes(IndexSet(integer: r), byExtendingSelection: false); table.scrollRowToVisible(r)
+    }
+    func tableViewSelectionDidChange(_ n: Notification) {   // クリック・上下キー・▲▼でテレビのカーソルを動かす
         guard table.selectedRow >= 0 else { return }
         obs.tv(["cmd": "select", "index": table.selectedRow, "guide": guide.selectedSegment == 0])
         if recording == nil, !mixer.songPlaying, songs[table.selectedRow].title != songKey { loadTracks(songs[table.selectedRow].title) }   // 止めていても、選んだ曲のトラックを触れる
