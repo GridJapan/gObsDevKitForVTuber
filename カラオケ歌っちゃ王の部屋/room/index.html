@@ -842,25 +842,28 @@ function setSilent(on) {
   try { if (player) { if (on) player.mute?.(); else player.unMute?.(); } } catch (e) {}
   beep(on);
 }
-// 歌い出し（ガイドメロディーが入る時間〔秒〕。曲名 → 秒）。ここまでは前奏として、元の映像と音のまま（マイクチェックをしない）。
-// ここから、声がなければ（BAR_GAP 秒たつと）カラーバーと「ピー」音に切り替える。曲が載っていなければ、再生の最初から調べる
-// 測り方: ガイドあり・ガイドなしの 2 本を OBS で流し、OBS の音声メーターの差を、音の立ち上がりを合わせて比べる。ガイドメロが入るところで、ガイドありだけ音が大きくなる（2026-11-29）
+// 待機期間（秒）: どの曲も、再生の最初から WAIT_SEC 秒は、元の映像と音のまま（マイクチェックをしない）。前奏の間にカラーバーにならないため。
+// そのあとは、マイクの声を見張り、声がなければ（BAR_GAP 秒たつと）カラーバーと「ピー」音に切り替える（2026-12-01 に、全部の曲を 15 秒にした）
+const WAIT_SEC = 15;
+// 曲ごとに歌い出しを測ったときだけ、ここに「曲名: 秒」を書くと、その曲は WAIT_SEC の代わりにその秒数から見張る（いまは空）。
+// 測り方の見本: 「怪獣の花唄」は、ガイドあり・ガイドなしの 2 本を OBS で流し、OBS の音声メーターの差を、音の立ち上がりを合わせて比べて、
+// 歌い出し（ガイドメロが入る時刻）を約 6.0 秒と測った（2026-11-29。5.5 秒までは差 ±1 dB、6.0 秒でガイドあり -31 dB・なし -66 dB）。全部の曲は測らないので、使っていない
 const VOCAL_START = {
-  "怪獣の花唄": 6.0,   // 立ち上がりから約 6.0 秒（5.5 秒までは差 ±1 dB、6.0 秒でガイドあり -31 dB・なし -66 dB）。±0.25 秒。make_songs.py が songs.js を書き直しても消えないよう、ここに置く
+  // "怪獣の花唄": 6.0,
 };
 let barsOff = false, armedAt = 0;   // barsOff: {to:"utachaoh", cmd:"bars", on:false} でマイクチェックを止める（試験・撮影用）
 function barsTick() {
   const now = performance.now();
   if (st.mode === "menu") { playAt = 0; armedAt = 0; } else if (!playAt) playAt = now;
-  const vs = (st.playing && VOCAL_START[st.playing.title]) || 0;
+  const vs = (st.playing && VOCAL_START[st.playing.title]) ?? WAIT_SEC;   // 待機期間（曲ごとに測った値があれば、そちら）
   const t = (player && player.getCurrentTime && st.mode !== "menu") ? (player.getCurrentTime() || 0) : 0;
-  const armed = st.mode !== "menu" && !barsOff && t >= vs;   // 歌い出しを過ぎたら、マイクチェックを始める
+  const armed = st.mode !== "menu" && !barsOff && t >= vs;   // 待機期間を過ぎたら、マイクチェックを始める
   if (armed && !armedAt) armedAt = now; else if (!armed) armedAt = 0;
-  const on = armed && now - Math.max(voiceAt, armedAt) > BAR_GAP;   // 歌い出しから BAR_GAP 秒、声がなければ切り替える
+  const on = armed && now - Math.max(voiceAt, armedAt) > BAR_GAP;   // 見張りを始めてから BAR_GAP 秒、声がなければ切り替える
   if (on !== silentOn) setSilent(on);
 }
 setInterval(barsTick, 100);
-// ?bardemo=1（旧 ?frostdemo=1 も同じ）: 見た目の確認用。1 曲目を流し、声が来ないので 3 秒後にカラーバーと「ピー」音になる（OBS につながないので、普通のブラウザで開いてよい。音は、ブラウザが許すときだけ出る）
+// ?bardemo=1（旧 ?frostdemo=1 も同じ）: 見た目の確認用。1 曲目を流し、声が来ないので、待機期間 15 秒の 3 秒後（再生から約 18 秒）にカラーバーと「ピー」音になる（OBS につながないので、普通のブラウザで開いてよい。音は、ブラウザが許すときだけ出る）
 if (["bardemo", "frostdemo"].some(k => new URLSearchParams(location.search).get(k) === "1")) {
   const t = setInterval(() => { if (apiReady) { clearInterval(t); play(0, false); } }, 200);
   // &voice=1: 声が入っているつもりにする（カラーバーが出ないことの確認用）
