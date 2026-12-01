@@ -37,7 +37,7 @@
 2. OBS に、場面（初期値 `ルーム_歌っちゃ王練習部屋`）とブラウザソース（初期値 `背景 歌っちゃ王練習部屋`、1920x1080、この `index.html`）を作る。[kit/add_to_obs.py](../../kit/add_to_obs.py) でも作れる:
 
 ```bash
-OBS_WS_PASSWORD='決めたパスワード' uvx --with obsws-python python kit/add_to_obs.py 歌っちゃ王/room/index.html --scene ルーム_歌っちゃ王練習部屋 --source "背景 歌っちゃ王練習部屋"
+OBS_WS_PASSWORD='決めたパスワード' uvx --with obsws-python python kit/add_to_obs.py カラオケ歌っちゃ王の部屋/room/index.html --scene ルーム_歌っちゃ王練習部屋 --source "背景 歌っちゃ王練習部屋"
 ```
 
 3. パレット（[../palette/](../palette/README.md)）を起動し、パレットから曲を選んで流す
