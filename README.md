@@ -8,9 +8,36 @@ GridJapan が、Mac で VTuber 配信（歌枠）の環境を作ったときの�
 
 いま対応している「カラオケ歌っちゃ王の部屋」の構成図です（音の流れを中心に描いたもの。obs-websocket を中心にした全体の図は [カラオケ歌っちゃ王の部屋/obs-websocket.md](カラオケ歌っちゃ王の部屋/obs-websocket.md#全体構成)）。音は緑、映像・表示は紫、操作・合図・出力は灰です。説明は [カラオケ歌っちゃ王の部屋/README.md](カラオケ歌っちゃ王の部屋/README.md#システム構成図) にあります。
 
-## 自分の OBS にカラオケ歌っちゃ王の部屋を作る
+## 最短のセットアップ（カラオケ歌っちゃ王の部屋）
 
-**手順は [カラオケ歌っちゃ王の部屋/作り方.md](カラオケ歌っちゃ王の部屋/作り方.md) です。** USB マイク（出力端子つき）・有線イヤホン・OBS と Audio Monitor を用意し、スクリプトで OBS にシーンを作り、モニタリングのアプリ（パレット）をビルドして起動します。歌っちゃ王の利用条件（個人・収益なしは無償など）を、先に読んでください。
+Mac の OBS に「カラオケ歌っちゃ王の部屋」を作ります。ターミナルで次の 2 行を実行します。
+
+```bash
+git clone https://github.com/GridJapan/gObsDevKitForVTuber.git
+```
+
+```bash
+gObsDevKitForVTuber/カラオケ歌っちゃ王の部屋/setup.command
+```
+
+`setup.command` が、前提の確認 → OBS の WebSocket の設定（パスワードは OBS の設定から読む。無効なら有効にして作る）→ USB マイクを選ぶ → 設定ファイルを作る → OBS を起動して部屋のシーンを作る → パレットのビルド → OBS の画面の確認、までを 1 回で行います。止まったら、表示された `→` の指示に従って、もう一度実行します（何度実行してもよい）。
+
+AI（Claude Code・Codex など）に頼むなら、次の一言で足ります。AI は、このリポジトリの [AGENTS.md](AGENTS.md)（Claude Code は [CLAUDE.md](CLAUDE.md)）を読んで、同じ手順で進めます。
+
+```text
+https://github.com/GridJapan/gObsDevKitForVTuber を clone して、カラオケ歌っちゃ王の部屋をセットアップして。配信はしないで。
+```
+
+**用意するもの**: Mac（macOS 14.2 以降）、OBS 28 以降、ヘッドホン端子の付いた USB マイク（Yeti Nano など）、有線のイヤホン、[uv](https://docs.astral.sh/uv/)（`brew install uv`）。
+
+次の 4 つは、スクリプトや AI ではできないので、人がやります。
+
+- OBS のプラグイン [Audio Monitor](https://obsproject.com/forum/resources/audio-monitor.1186/) を入れる（ないときは、スクリプトが止まって案内する）
+- Xcode のコマンドラインツールを入れる（`xcode-select --install`。ないときは、スクリプトが止まって案内する）
+- パレットを初めて起動したときに出る、マイクと「システムの音声の録音」の許可を押す
+- イヤホンを Mac 本体に挿す
+
+歌っちゃ王を使う前に、利用条件（[カラオケ歌っちゃ王の部屋/利用条件.md](カラオケ歌っちゃ王の部屋/利用条件.md)）を読んでください。個人・収益なしなら無償で、配信の説明欄に使った動画の URL を書きます。手順の詳細と、手で行う方法は [カラオケ歌っちゃ王の部屋/作り方.md](カラオケ歌っちゃ王の部屋/作り方.md) です。
 
 ## このリポジトリでやること
 

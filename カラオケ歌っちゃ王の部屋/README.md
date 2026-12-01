@@ -171,6 +171,7 @@ GridJapan が 2026-11-29 に読んだ内容です（**必ず公式で確かめ�
 
 | 置き場 | 中身 |
 | --- | --- |
+| [setup.command](setup.command)・[install.py](install.py) | 1 回でセットアップする（前提の確認・WebSocket・マイク・設定ファイル・OBS に部屋を作る・パレットのビルド・画面の確認）（2026-12-01） |
 | [作り方.md](作り方.md) | 自分の Mac の OBS に、この部屋を作る手順（用意するもの・手順・変えるところ・うまくいかないとき） |
 | [setup_obs.py](setup_obs.py) | OBS に、部屋のシーン・ブラウザソース・Audio Monitor のフィルター・音声入力「モニタリングミックス」を作る（2026-12-01） |
 | [list_audio_devices.swift](list_audio_devices.swift) | この Mac の音声機器を、名前・UID・入力と出力のチャンネル数で並べる（2026-12-01） |
