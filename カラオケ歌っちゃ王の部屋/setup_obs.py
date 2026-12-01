@@ -5,6 +5,7 @@
   2. ブラウザソース「背景 歌っちゃ王練習部屋」（room/index.html。1920x1080。音は OBS で扱う）
   3. 2 に付けるフィルター「モニタリングへ」（プラグイン Audio Monitor）。伴奏を、USB マイクの出力端子（通り道）へ出す
   4. 音声入力キャプチャ「モニタリングミックス」（パレットが作る仮想の入力機器 jp.gridjapan.earmix.mix を読む）
+  5. ブラウザソース「BGM 歌っちゃ王」（bgm/index.html。選曲画面の間だけ BGM を流す。音のファイルは bgm/README.md の手順で自分で置く。--no-bgm で作らない）
 
 準備:
   - OBS の「ツール → WebSocket サーバー設定」で WebSocket を有効にし、パスワードを決める
@@ -32,6 +33,8 @@ ap.add_argument("--scene", default="ルーム_歌っちゃ王練習部屋")
 ap.add_argument("--source", default="背景 歌っちゃ王練習部屋", help="部屋のページのブラウザソース（伴奏のソース）")
 ap.add_argument("--filter", default="モニタリングへ", help="伴奏のソースに付ける Audio Monitor のフィルター")
 ap.add_argument("--mix-input", default="モニタリングミックス", help="パレットの混ぜた音を読む音声入力")
+ap.add_argument("--bgm-source", default="BGM 歌っちゃ王", help="停止中 BGM のブラウザソース（パレットの config.json の bgmSource と同じ名前）")
+ap.add_argument("--no-bgm", action="store_true", help="停止中 BGM のソースを作らない")
 ap.add_argument("--host", default="127.0.0.1")
 ap.add_argument("--port", type=int, default=4455)
 a = ap.parse_args()
@@ -98,6 +101,18 @@ if a.mix_input in names:
 else:
     c.create_input(a.scene, a.mix_input, "coreaudio_input_capture", {"device_id": MIX_UID}, True)
 print(f"音声入力「{a.mix_input}」（機器 {MIX_UID}。パレットを起動すると現れる）を置きました")
+
+# 6. 停止中 BGM（選曲画面の間だけ流す）。音は配信に乗せ、モニターでも聞く
+if not a.no_bgm:
+    bgm = {"is_local_file": True, "local_file": str(HERE / "bgm" / "index.html"), "width": 16, "height": 16,
+           "reroute_audio": True, "shutdown": True, "restart_when_active": False}
+    if a.bgm_source in names:
+        c.set_input_settings(a.bgm_source, bgm, True)
+    else:
+        c.create_input(a.scene, a.bgm_source, "browser_source", bgm, True)
+    c.set_input_audio_monitor_type(a.bgm_source, "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT")
+    n = len([f for f in (HERE / "bgm" / "sounds").glob("*.mp3")])
+    print(f"ブラウザソース「{a.bgm_source}」（停止中 BGM）を置きました。bgm/sounds/ の曲: {n} 曲" + ("（bgm/README.md の手順で置いてください）" if n == 0 else ""))
 
 c.set_current_program_scene(a.scene)   # ブラウザソースは表示中でないと描画されない
 print(f"シーン「{a.scene}」に切り替えました。次は、パレットを起動します（作り方.md の手順 6）")

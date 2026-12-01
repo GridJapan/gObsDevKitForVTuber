@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+  カラオケ歌っちゃ王の部屋の、カラオケを止めている間（選曲画面）に小さく流す BGM（OBS のブラウザソース「BGM 歌っちゃ王」。画面には何も出さない）。
+  部屋のページ（../room/index.html）が送る状態 {from: "utachaoh_tv", mode} を聞いて、mode が menu の間だけ流す。
+  曲を流し始めたら（playing・paused・ended）0.8 秒で消し、選曲画面に戻ったら 1.5 秒おいて 2 秒かけて戻す。
+  流れている曲名は {from: "utachaoh_bgm", title, on, enabled} でパレットに知らせる（大きさのスライダーはパレットの「停止中 BGM」）。
+  パレットの「BGM 再生」を外すと {to: "utachaoh_bgm", cmd: "enable", on: false} が届き、選曲画面でも流さない。
+  曲は sounds/ の 5 曲を、まぜた順にくり返す。曲ごとの平均音量の差は、ここでそろえる（どの曲も平均 TARGET_DB 前後）。全体の大きさは OBS のフェーダーで決める。
+  音のファイルは、このリポジトリに入れていない（配布元が再配布を禁じている）。README.md の手順で、使う人が配布元からダウンロードして sounds/ に置く。
+  sounds/ にファイルがなければ、何も鳴らさない。
+  OBS の接続先とパスワードは、部屋のページと同じ ../room/config.js を読む。
+  OBS とつなぐのは OBS のブラウザソースの中で開いたときだけ（?link=1 で外でもつなぐ）。?play=1 で、つながなくても流す（確かめるとき用）。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>歌っちゃ王 BGM</title>
+<style>html, body { margin: 0; background: transparent; }</style>
+<script src="../room/config.js"></script>
+<script src="../room/obs_link.js"></script>
+</head>
+<body>
+<script>
+const TARGET_DB = -30, FADE_IN = 2, FADE_OUT = 0.8, WAIT = 1.5;
+// file: 配布元からダウンロードしたときのファイル名、db: 実測の平均音量（ffmpeg の volumedetect、2026-11-05）
+const SONGS = [
+  { file: "maou_bgm_acoustic50.mp3", db: -11.9, title: "至福の隙間（魔王魂）" },
+  { file: "maou_bgm_acoustic51.mp3", db: -12.0, title: "Calm down（魔王魂）" },
+  { file: "maou_bgm_acoustic52.mp3", db: -11.2, title: "Last daily sound（魔王魂）" },
+  { file: "houkagonoumibe.mp3", db: -17.4, title: "放課後の海辺（甘茶の音楽工房）" },
+  { file: "yuruyakanaasayake.mp3", db: -19.0, title: "ゆるやかな朝焼け（甘茶の音楽工房）" },
+];
+let fails = 0;   // 続けて読めなかった曲の数。全部の曲が読めなければ（sounds/ が空なら）、あきらめて何も鳴らさない
+const params = new URLSearchParams(location.search);
+const audio = new Audio();
+let order = [], at = 0, level = 0, want = 0, songGain = 1, waitUntil = 0, mode = null, title = "", enabled = true;
+// 歌っちゃ王パレットに、流れている曲名と、流しているかを知らせる（曲が変わったとき・流す止めるが変わったとき・パレットの問い合わせ hello のとき）
+function tell() { if (link) link.broadcast({ from: "utachaoh_bgm", title, on: want > 0, enabled }); }
+
+// まぜた順に 1 曲ずつ。最後まで行ったらまぜ直す（同じ曲が続かないように）
+function next() {
+  if (at >= order.length) {
+    const last = order[order.length - 1];
+    order = SONGS.map((_, i) => i).sort(() => Math.random() - 0.5);
+    if (order.length > 1 && order[0] === last) order.push(order.shift());
+    at = 0;
+  }
+  const s = SONGS[order[at++]];
+  songGain = Math.min(1, Math.pow(10, (TARGET_DB - s.db) / 20));
+  audio.src = "sounds/" + s.file;
+  console.log("BGM:", s.title);
+  title = s.title; tell();
+  if (want > 0) audio.play().catch(e => console.log("BGM を流せない", e));
+}
+audio.addEventListener("ended", next);
+audio.addEventListener("playing", () => { fails = 0; });
+audio.addEventListener("error", () => {
+  console.log("BGM の読み込みに失敗", audio.src);
+  if (++fails >= SONGS.length) { console.log("sounds/ に BGM のファイルがありません。README.md の手順で置いてください"); title = ""; tell(); return; }
+  setTimeout(next, 1000);
+});
+
+// 流すか止めるか。止めている間は、大きさが 0 になったら一時停止する（次に戻ったときは続きから）
+function setWant(on) {
+  const w = on ? 1 : 0;
+  if (w === want) return;
+  want = w;
+  tell();
+  if (on) {
+    waitUntil = performance.now() + WAIT * 1000;
+    if (!audio.src) next();
+    else audio.play().catch(e => console.log("BGM を流せない", e));
+  }
+}
+let lastT = performance.now();
+function tick(t) {
+  const dt = (t - lastT) / 1000; lastT = t;
+  if (want > 0 && t >= waitUntil) level = Math.min(1, level + dt / FADE_IN);
+  else if (want === 0) level = Math.max(0, level - dt / FADE_OUT);
+  audio.volume = level * level * songGain;   // 耳に自然に聞こえるよう、2 乗でなめらかに
+  if (want === 0 && level === 0 && !audio.paused) audio.pause();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function onEvent(d) {
+  if (d.to === "utachaoh" && d.cmd === "hello") { tell(); return; }
+  if (d.to === "utachaoh_bgm" && d.cmd === "enable" && typeof d.on === "boolean") {
+    if (d.on !== enabled) { enabled = d.on; setWant(mode === "menu" && enabled); tell(); }
+    return;
+  }
+  if (d.from !== "utachaoh_tv") return;
+  if (d.mode === mode) return;
+  mode = d.mode;
+  setWant(mode === "menu" && enabled);
+}
+const LINK_OK = !!window.obsstudio || params.get("link") === "1";
+const link = window.OBS_WS && LINK_OK ? obsLink(onEvent, () => link.broadcast({ to: "utachaoh", cmd: "hello" })) : null;
+if (params.get("play") === "1") setWant(true);
+</script>
+</body>
+</html>
