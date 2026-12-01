@@ -1,8 +1,8 @@
 // ==== 公開版について（gObsDevKitForVTuber。2026-11-30） ====
-// 作者の環境（GRID-VTuber の OBS/utachaoh_palette/palette.swift）で動いているパレットの写し。中身は同じで、
-// 作者の環境に合わせた値（OBS の場面・ソースの名前、WebSocket の接続先とパスワード、機器の名前、ファイルの置き場）だけを、
+// GridJapan の環境（GRID-VTuber の OBS/utachaoh_palette/palette.swift）で動いているパレットの写し。中身は同じで、
+// GridJapan の環境に合わせた値（OBS の場面・ソースの名前、WebSocket の接続先とパスワード、機器の名前、ファイルの置き場）だけを、
 // パレットと同じフォルダの config.json で変えられるようにした（config.example.json を写して書き換える。ない項目は初期値）。
-// 下の説明に出てくる「Yeti」「HORI」「CalDigit」「汎用パレット」は、作者の環境の機器・アプリ。読み替えること。
+// 下の説明に出てくる「Yeti」「HORI」「CalDigit」「汎用パレット」は、GridJapan の環境の機器・アプリ。読み替えること。
 // 歌っちゃ王パレット: ルーム_歌っちゃ王練習部屋 で歌うための道具を 1 つにまとめた小窓。OBS とは別の窓で、普通の窓の重なり（OBS を前に出したときは OBS の上に出る）。押しても他の窓のフォーカスを奪わない。
 //   停止中BGM（茶）   : カラオケを止めている間（選曲画面）に小さく流す BGM（OBS のソース「BGM 歌っちゃ王」、../bgm_utachaoh/）の大きさのスライダー（そのソースのフェーダー）と、流れている曲名。
 //                      「BGM 再生」（既定は ON。覚える）を外すと、選曲画面でも流さない。BGM のページへ {to: "utachaoh_bgm", cmd: "enable", on} を、問い合わせのたび（約 1 秒ごと）に送る
@@ -57,7 +57,7 @@ let FRAMES: UInt32 = 32    // 1 回に処理するサンプル数（小さいほ
 let MIX_UID = "jp.gridjapan.earmix.mix"   // OBS に見せる入力機器「モニタリングミックス」の UID（毎回同じなので OBS は自動でつなぎ直す）
 let MIX_NAME = "モニタリングミックス"
 let MIX_DEVICE_NAME = "モニタリングミックス（OBS 専用）"   // ブラウザや Meet のマイクの一覧にも出るので、選び間違えないよう名前に書く
-// ---- 設定（公開版で足した）: パレットの .app と同じフォルダの config.json。ない項目は、作者の環境の値（右の初期値） ----
+// ---- 設定（公開版で足した）: パレットの .app と同じフォルダの config.json。ない項目は、GridJapan の環境の値（右の初期値） ----
 struct Config: Decodable {
     var obsUrl: String?            // obs-websocket の接続先
     var obsPassword: String?       // obs-websocket のパスワード（空なら obsPasswordFile から読む）
@@ -89,7 +89,7 @@ let BACKING_OFFSET = 110   // 配信モードを切ったときに戻す同期�
 let BACKING_MONITOR_OFF = "OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT"   // 配信モードを切ったときに戻す伴奏のモニター（JOYSOUND パレットは NONE。ほかのコードは両パレットで同一）
 let ECHOES = CFG.echoSources ?? ["マイク エコー1", "マイク エコー2", "マイク エコー3"]
 let SCENE = CFG.scene ?? "ルーム_歌っちゃ王練習部屋"
-let OBSDIR = CFG.dataDir.map(Config.path) ?? Config.dir   // 公開版: 作者の環境では GRID-VTuber/OBS
+let OBSDIR = CFG.dataDir.map(Config.path) ?? Config.dir   // 公開版: GridJapan の環境では GRID-VTuber/OBS
 let SONGS_URL = Config.path(CFG.songsJson ?? "../room/songs.json")
 // モニタリングミキサーの聞く機器（defaults の ear に key を覚える。macbook と caldigit は前の版と同じ値）
 let EARS: [(key: String, title: String, missing: String)] = [

@@ -2,7 +2,7 @@
 # 歌っちゃ王.app を作る。使い方: ./build.sh（できた app は open で起動する）
 # 署名: 初期値はその Mac だけで使える仮の署名（-）。自分の証明書で署名するときは SIGN_ID="証明書の名前" ./build.sh
 #   作り直すたびに仮の署名だと、macOS のマイク・録音の許可を聞き直されることがある。自分の証明書で署名すると引き継がれる
-# 識別名 jp.gridjapan.earmix は作者の環境のまま（変えてもよい。変えたら、マイク・録音の許可は取り直しになる）
+# 識別名 jp.gridjapan.earmix は GridJapan の環境のまま（変えてもよい。変えたら、マイク・録音の許可は取り直しになる）
 cd "$(dirname "$0")"
 APP="歌っちゃ王.app"
 mkdir -p "$APP/Contents/MacOS"

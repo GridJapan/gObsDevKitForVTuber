@@ -190,7 +190,7 @@ const stage = document.getElementById("stage");
 // 数字はここに書かず、../avatar_bucho/places.json（部長の置き方を書く唯一の場所）から読む。
 // 前はここに HOME = (480, 540) と書いてあり、ソースの置き方を変えたあとも古いままだったので、OBS を起動するたびに部長がずれた（2026-11-05）。
 // places.json を読めないときは、OBS の今の位置を HOME にして、上書きはしない
-const ROOM = window.ROOM || {};   // 公開版: config.js の設定（ない項目は作者の環境の値）
+const ROOM = window.ROOM || {};   // 公開版: config.js の設定（ない項目は GridJapan の環境の値）
 const BUCHO = ROOM.avatarSource || "部長 歌っちゃ王", SCENE = ROOM.scene || "ルーム_歌っちゃ王練習部屋";
 let HOME = null, LEFT = null;
 // 寄っている間のテーブルの層: 1.25 倍にして左へ寄せ、奥の縁がソファの背もたれの上の端あたりに来るよう下げる（タブレットが画面の左に入る）

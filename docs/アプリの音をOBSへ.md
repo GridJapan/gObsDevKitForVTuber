@@ -4,7 +4,7 @@ OBS の「アプリ音声キャプチャ」は、アプリの bundle ID で相�
 
 - ソース: [kit/app_tap.swift](../kit/app_tap.swift)（約 130 行）
 
-## 確かめたこと（2026-11-29・作者の Mac）
+## 確かめたこと（2026-11-29・GridJapan の Mac）
 
 - Apple Swift 6.4.2・macOS 27.2（arm64）で `swiftc -O app_tap.swift -o app_tap` が通る（Swift 6 向けの警告が出るが、動く）
 - `./app_tap --list` で、音を扱っているプロセスの一覧が出る
@@ -29,4 +29,4 @@ OBS では「音声入力キャプチャ」を足し、デバイスで「App Tap
 
 - `CATapDescription(stereoMixdownOfProcesses:)` で対象の音を 2ch に混ぜる。`isPrivate = false` にしないと OBS から見えない
 - そのタップを入れた集約機器（`AudioHardwareCreateAggregateDevice`）を作る。機器の UID は毎回同じにして、OBS が自動でつなぎ直せるようにする
-- 音を出していないプロセスにタップを入れると、集約機器ごと止まることがある（作者の環境で、約 6 分間に 283 回止まって作り直した記録がある）。使うときは、音が出てから動かす
+- 音を出していないプロセスにタップを入れると、集約機器ごと止まることがある（GridJapan の環境で、約 6 分間に 283 回止まって作り直した記録がある）。使うときは、音が出てから動かす
