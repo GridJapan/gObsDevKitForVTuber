@@ -39,6 +39,7 @@
 中身は作者の環境のコード（GRID-VTuber の `OBS/utachaoh_palette/palette.swift`）と同じです。違いは次だけです。
 
 - 作者の環境に合わせた値を、`.app` と同じフォルダの `config.json` で変えられるようにした（ファイルの先頭の `Config`）
+- **OBS が配信か録画をしている間も、キーを原曲に固定する**ようにした（2026-12-01。作者の環境では、別のアプリ〔汎用パレット〕の「配信中」の札で固定していた。公開版には、そのアプリが入っていないため。obs-websocket の `StreamStateChanged`・`RecordStateChanged` と、接続したときの `GetStreamStatus`・`GetRecordStatus` を見る）
 - 署名の初期値を、その Mac だけで使える仮の署名（`-`）にした（`build.sh`）
 
 ## 用意するもの
@@ -51,7 +52,7 @@
 
 ## OBS 側にそろえるもの
 
-名前は `config.json` で変えられます（右は初期値）。
+[../setup_obs.py](../setup_obs.py) で、下の「場面」「伴奏のソース」「伴奏のフィルター」「耳返しミックス」を作れます（手順は [../作り方.md](../作り方.md)）。名前は `config.json` で変えられます（右は初期値）。
 
 | もの | 初期値 | 中身 |
 | --- | --- | --- |

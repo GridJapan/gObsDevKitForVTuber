@@ -323,6 +323,12 @@ final class OBS: NSObject, URLSessionWebSocketDelegate {
     var onState: ((String) -> Void)?   // "接続中…" "未接続" などの表示
     var onEvent: (([String: Any]) -> Void)?   // CustomEvent の中身（テレビの状態）
     var onScene: ((String) -> Void)?           // 表示中のシーンが変わったとき（シーン名）
+    var onOutput: ((Bool) -> Void)?            // 公開版: OBS が配信か録画をしているか（変わったとき）
+    private var streaming = false, recording = false
+    private func output(stream: Bool? = nil, record: Bool? = nil) {
+        if let s = stream { streaming = s }; if let r = record { recording = r }
+        onOutput?(streaming || recording)
+    }
     private(set) var ready = false
 
     func connect() {
@@ -362,7 +368,7 @@ final class OBS: NSObject, URLSessionWebSocketDelegate {
         let d = m["d"] as? [String: Any] ?? [:]
         switch m["op"] as? Int {
         case 0:   // Hello: パスワードがあれば認証を付けて Identify
-            var ident: [String: Any] = ["rpcVersion": 1, "eventSubscriptions": 1 | 4]   // General（CustomEvent）と Scenes（シーンの切り替え）
+            var ident: [String: Any] = ["rpcVersion": 1, "eventSubscriptions": 1 | 4 | 64]   // General（CustomEvent）と Scenes（シーンの切り替え）と Outputs（公開版: 配信・録画の開始と終了）
             if let a = d["authentication"] as? [String: String], let ch = a["challenge"], let salt = a["salt"] {
                 let cred = Config.path(CFG.obsPasswordFile ?? "~/.config/obs-studio-mcp/credentials.json")
                 let pw = CFG.obsPassword.flatMap { $0.isEmpty ? nil : $0 } ?? ((try? JSONSerialization.jsonObject(with: Data(contentsOf: cred))) as? [String: Any])?["password"] as? String ?? ""
@@ -371,9 +377,14 @@ final class OBS: NSObject, URLSessionWebSocketDelegate {
             send(["op": 1, "d": ident])
         case 2: ready = true; onState?(""); request("GetCurrentProgramScene") { [weak self] r in
                 if let n = (r["responseData"] as? [String: Any])?["currentProgramSceneName"] as? String { self?.onScene?(n) } }
+            // 公開版: 接続したときに、配信・録画をしているかを聞く
+            request("GetStreamStatus") { [weak self] r in self?.output(stream: (r["responseData"] as? [String: Any])?["outputActive"] as? Bool ?? false) }
+            request("GetRecordStatus") { [weak self] r in self?.output(record: (r["responseData"] as? [String: Any])?["outputActive"] as? Bool ?? false) }
         case 5:
             if d["eventType"] as? String == "CustomEvent", let e = d["eventData"] as? [String: Any] { onEvent?(e) }
             if d["eventType"] as? String == "CurrentProgramSceneChanged", let n = (d["eventData"] as? [String: Any])?["sceneName"] as? String { onScene?(n) }
+            if d["eventType"] as? String == "StreamStateChanged", let a = (d["eventData"] as? [String: Any])?["outputActive"] as? Bool { output(stream: a) }
+            if d["eventType"] as? String == "RecordStateChanged", let a = (d["eventData"] as? [String: Any])?["outputActive"] as? Bool { output(record: a) }
         case 7:
             if let id = d["requestId"] as? String, let cb = pending.removeValue(forKey: id) { cb(d) }
         default: break
@@ -1366,6 +1377,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         obs.onState = { [weak self] s in if !s.isEmpty { self?.tvStatus.stringValue = s } }
         obs.onEvent = { [weak self] e in self?.tvState(e) }
         obs.onScene = { [weak self] n in self?.sceneChanged(n) }
+        obs.onOutput = { [weak self] on in self?.obsOutputOn = on; self?.updateLive() }   // 公開版: OBS が配信・録画をしている間も、キーを原曲に固定する
         obs.connect()
         Mixer.cleanup()
         // 強制終了の合図（SIGTERM など）を受けたら、タップと機器を消し、OBS を元に戻してから終わる
@@ -1544,7 +1556,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
 
     // テレビからの状態
     func tvState(_ e: [String: Any]) {
-        if e["from"] as? String == "general_palette", let on = e["live"] as? Bool { setLive(on); return }   // 汎用パレットの「配信中」
+        if e["from"] as? String == "general_palette", let on = e["live"] as? Bool { generalLive = on; updateLive(); return }   // 汎用パレットの「配信中」
         if e["from"] as? String == "utachaoh_bgm" { bgmState(e); return }
 
         guard e["from"] as? String == "utachaoh_tv" else { return }
@@ -1849,6 +1861,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var keyLabel: NSTextField!, keyFrom: NSTextField!, keyDiff: NSTextField!, keyNote: NSTextField!
     var keyButtons: [NSButton] = []
     var liveOn = false
+    var generalLive = false, obsOutputOn = false   // 公開版: 汎用パレットの「配信中」と、OBS の配信・録画。どちらかなら liveOn
+    func updateLive() { setLive(generalLive || obsOutputOn) }
     func buildKey(_ v: NSView) {
         keyFrom = label(v, "元動画: 原曲キー（歌っちゃ王）", NSRect(x: 8, y: 112, width: 184, height: 14), size: 10)
         keyFrom.alignment = .center; keyFrom.textColor = .secondaryLabelColor
@@ -1869,7 +1883,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         keyLabel.stringValue = k == 0 ? "原曲キー" : String(format: "%@%d", k > 0 ? "♯" : "♭", abs(k))
         keyLabel.textColor = k == 0 ? .labelColor : (k > 0 ? .systemOrange : .systemCyan)
         keyDiff.stringValue = k == 0 ? "元動画のまま" : String(format: "原曲キーから %@%d 半音", k > 0 ? "+" : "−", abs(k))
-        keyNote.stringValue = liveOn ? "配信中は変えられません（歌っちゃ王の規約）" : ""
+        keyNote.stringValue = liveOn ? "配信・録画中は変えられません（歌っちゃ王の規約）" : ""
         for b in keyButtons { b.isEnabled = !liveOn }
         obs.tv(["cmd": "key", "key": k])
     }
