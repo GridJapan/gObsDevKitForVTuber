@@ -22,6 +22,8 @@ gObsDevKitForVTuber/カラオケ歌っちゃ王の部屋/setup.command
 
 `setup.command` が、前提の確認 → OBS の WebSocket の設定（パスワードは OBS の設定から読む。無効なら有効にして作る）→ USB マイクを選ぶ → 設定ファイルを作る → OBS を起動して部屋のシーンを作る → パレットのビルド → OBS の画面の確認、までを 1 回で行います。止まったら、表示された `→` の指示に従って、もう一度実行します（何度実行してもよい）。
 
+**アバター（Live2D）は、セットアップされません。** `setup.command` で動くのは、カラオケ（部屋・パレット・停止中 BGM）だけです。Live2D のモデルは、このリポジトリに入っていません。アバターを出すには、自分の Live2D モデルを用意し、[カラオケ歌っちゃ王の部屋/avatar/README.md](カラオケ歌っちゃ王の部屋/avatar/README.md) の手順（モデルの場所を設定に書く・手元のサーバーを立てる・OBS にソースを足す）を手で行います。部屋の右に立つキャラクターも、同じ理由で出ません。
+
 AI（Claude Code・Codex など）に頼むなら、次の一言で足ります。AI は、このリポジトリの [AGENTS.md](AGENTS.md)（Claude Code は [CLAUDE.md](CLAUDE.md)）を読んで、同じ手順で進めます。
 
 ```text
