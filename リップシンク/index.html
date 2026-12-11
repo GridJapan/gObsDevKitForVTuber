@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Live2D をカメラの顔で動かす（最小の例）</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}</style>
+<!-- Live2D Cubism Core（Live2D 社の配布物。ライセンスは Live2D Proprietary Software License） -->
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/kalidokit@1.1.5/dist/kalidokit.umd.js"></script>
+</head>
+<body>
+<script>
+// 使い方: このファイルを http で開く（file:// ではカメラが使えない）。例: python3 -m http.server 8000
+//   ?model=<model3.json の URL>  自分のモデル（既定は Live2D 社のサンプル Haru）
+//   ?image=<顔の画像の URL>      カメラの代わりに静止画で試す
+const q = new URLSearchParams(location.search);
+const MODEL = q.get("model") ||
+  "https://cdn.jsdelivr.net/gh/guansss/pixi-live2d-display@v0.4.0/test/assets/haru/haru_greeter_t03.model3.json";
+
+// ---- 1. モデルを出す ----
+const app = new PIXI.Application({ width: 1280, height: 720, backgroundAlpha: 0, autoStart: true });
+document.body.appendChild(app.view);
+let core = null;
+PIXI.live2d.Live2DModel.from(MODEL, { autoInteract: false }).then(model => {
+  model.anchor.set(0.5, 0.5);
+  model.scale.set(Math.min(1280 / model.width, 720 / model.height) * 0.95);
+  model.position.set(640, 360);
+  app.stage.addChild(model);
+  core = model.internalModel.coreModel;
+  // モーションと自動まばたきの後に、顔の値で上書きする
+  model.internalModel.on("beforeModelUpdate", apply);
+  model.internalModel.eyeBlink = undefined;
+  window.__ready = true; window.__model = model;   // 確認用
+});
+
+// ---- 2. ぶれを消す（One Euro フィルタ） ----
+// minCutoff が小さいほど止まっているときのぶれが消え、beta が大きいほど速い動きに付いてくる
+function oneEuro(minCutoff, beta) {
+  let x = null, dx = 0, last = 0;
+  const a = (fc, dt) => 1 / (1 + 1 / (2 * Math.PI * fc * dt));
+  return (v, t) => {
+    if (x === null) { x = v; last = t; return x; }
+    const dt = Math.max(1e-3, t - last); last = t;
+    dx += ((v - x) / dt - dx) * a(1, dt);
+    x += (v - x) * a(minCutoff + beta * Math.abs(dx), dt);
+    return x;
+  };
+}
+const F = { yaw: oneEuro(0.8, 0.05), pitch: oneEuro(0.5, 0.04), roll: oneEuro(0.8, 0.05),
+            eye: oneEuro(2, 0.5), mouth: oneEuro(4, 3) };
+
+// ---- 3. 顔の点から値を作る ----
+let face = null;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function onFace(pts, w, h) {
+  const rig = Kalidokit.Face.solve(pts, { runtime: "mediapipe", imageSize: { width: w, height: h } });
+  const t = performance.now() / 1000;
+  // 口の開き = 上下の唇の内側（点 13・14）の間 ÷ 両目の外の端（点 33・263）の間。カメラとの距離で変わらない
+  const d = (a, b) => Math.hypot((pts[a].x - pts[b].x) * w, (pts[a].y - pts[b].y) * h);
+  const open = clamp((d(13, 14) / d(33, 263) - 0.004) / (0.32 - 0.004), 0, 1);
+  face = {
+    yaw: F.yaw(clamp(rig.head.degrees.y * 1.3, -30, 30), t),     // 左右
+    pitch: F.pitch(clamp(rig.head.degrees.x * 2.0, -30, 30), t), // 上下はカメラ越しだと小さく出るので強め
+    roll: F.roll(clamp(rig.head.degrees.z, -30, 30), t),         // 傾き
+    eye: F.eye((rig.eye.l + rig.eye.r) / 2, t),                  // 左右の平均（ちらつきを抑える）
+    mouth: F.mouth(Math.pow(open, 0.6), t),                      // 小さい開きも見えるよう 0.6 乗
+  };
+  window.__face = face;
+}
+
+// ---- 4. 毎コマ、モデルのパラメータに書く ----
+function apply() {
+  if (!face || !core) return;
+  const set = (id, v) => core.setParameterValueById(id, v);
+  set("ParamAngleX", face.yaw); set("ParamAngleY", face.pitch); set("ParamAngleZ", face.roll);
+  set("ParamBodyAngleX", face.yaw * 0.3);
+  set("ParamEyeLOpen", face.eye); set("ParamEyeROpen", face.eye);
+  set("ParamMouthOpenY", face.mouth);
+}
+
+// ---- 5. カメラ（か静止画）を MediaPipe に流す ----
+const fm = new FaceMesh({ locateFile: f => "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/" + f });
+fm.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+let src = null;
+fm.onResults(r => {
+  const pts = r.multiFaceLandmarks && r.multiFaceLandmarks[0];
+  window.__faces = (window.__faces || 0) + (pts ? 1 : 0);
+  if (pts) onFace(pts, r.image.width, r.image.height);
+});
+async function start() {
+  if (q.get("image")) {
+    src = new Image(); src.crossOrigin = "anonymous"; src.src = q.get("image");
+    await src.decode();
+  } else {
+    src = document.createElement("video"); src.playsInline = true; src.muted = true;
+    src.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    await src.play();
+  }
+  const loop = async () => { await fm.send({ image: src }); requestAnimationFrame(loop); };
+  loop();
+}
+start().catch(e => { window.__error = String(e); console.error(e); });
+</script>
+</body>
+</html>
