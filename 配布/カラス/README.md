@@ -16,9 +16,20 @@
 | `Crow.2048/texture_00.png` | テクスチャ（2048x2048、1枚） |
 | `元の絵/` | 元の絵3枚（通常・目を閉じた版・くちばしを開いた版。緑の背景） |
 | `diff_layer.py` | 元の絵と描き変えた絵を比べ、違う画素だけを透明な PNG（差分の部品）にするスクリプト |
+| `crow.html` | GitHub からこのモデルを読み込み、首を振りながらくちばしを開け閉めする見本のページ（pixi-live2d-display） |
 | `プレビュー/` | 全身・まばたきとくちばし・頭の向き4通りの画像と、待機中の揺れの GIF |
 
 `model3.json` には `EyeBlink`（まばたき）と `LipSync`（口パク）のグループを入れてあります。
+
+## 使い方
+
+このフォルダの4つ（`Crow.model3.json`・`Crow.moc3`・`Crow.physics3.json`・`Crow.2048/`）を、同じ並びのまま置いて `Crow.model3.json` を読み込みます。moc3 は Cubism 5.0 形式（moc3 のバージョン 5）です。Live2D 公式の Cubism Core 5.1 の整合性チェック（`hasMocConsistency`）を通ることを確かめています。
+
+ブラウザで試すなら、`crow.html` を置いたフォルダで手元の HTTP サーバーを起動し、`http://127.0.0.1:8000/crow.html` を開きます。
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1
+```
 
 ## パラメータ
 

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<body style="margin:0;background:#888">
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script>
+// GitHub で配布しているカラスを読み込み、首を左右に振りながら、くちばしを開け閉めする
+const MODEL = "https://raw.githubusercontent.com/GridJapan/gObsDevKitForVTuber/main/%E9%85%8D%E5%B8%83/%E3%82%AB%E3%83%A9%E3%82%B9/Crow.model3.json";
+const app = new PIXI.Application({ width: 720, height: 720, backgroundColor: 0x888888 });
+document.body.appendChild(app.view);
+PIXI.live2d.Live2DModel.from(MODEL, { autoInteract: false }).then(crow => {
+  crow.anchor.set(0.5, 0.5);
+  crow.scale.set(Math.min(720 / crow.width, 720 / crow.height) * 0.95);
+  crow.position.set(360, 360);
+  app.stage.addChild(crow);
+  const core = crow.internalModel.coreModel;
+  let t = 0;
+  crow.internalModel.on("beforeModelUpdate", () => {
+    t += 1 / 60;
+    core.setParameterValueById("ParamAngleX", Math.sin(t) * 30);                  // 首を左右に（-30〜30）
+    core.setParameterValueById("ParamMouthOpenY", (Math.sin(t * 3) + 1) / 2);     // くちばし（0〜1）
+  });
+});
+</script>
