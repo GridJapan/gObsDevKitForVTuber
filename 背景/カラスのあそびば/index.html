@@ -1,0 +1,235 @@
+<!doctype html>
+<!--
+  カラスのあそびば（OBS ブラウザソース 1920x1080 用。画像素材なし・Canvas だけで描く）
+  Vaundy「不可幸力」MV の雰囲気を参考にしたパステル版。MV と同じく
+    ・ベタ塗りの単色の背景の真ん中に、斜め上から見た街の小物を1つだけ置く「カット」
+    ・数秒ごとにパッと切り替わる。間に横断歩道やコーンの縞のアップを短く挟む
+    ・手描き風に線が震える／赤と水色の色ずれ／粒子ノイズ／ゆっくり寄るカメラ
+  カラスはあとで Live2D で重ねるので、背景には黒やカラスを一切入れない。小物はどれも「カラスが止まる場所」
+  URL パラメータ:
+    ?scene=cones などで1カットに固定（signs, cones, post, pole, tile, fence, gate, pyramid, cross, stripes）
+    ?hold=7000 で1カットの長さ（ミリ秒）、?boil=0 で震えなし、?grain=0 でノイズなし、?shift=0 で色ずれなし
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Crow Playground BG</title>
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #a6f5d3; }
+  canvas { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const W = 1920, H = 1080;
+const q = new URLSearchParams(location.search);
+const ON = k => q.get(k) !== "0";
+const HOLD = +(q.get("hold") || 7000), INSERT = 1400;
+const g = document.getElementById("c").getContext("2d");
+const mk = (w = W, h = H) => { const o = document.createElement("canvas"); o.width = w; o.height = h; return [o, o.getContext("2d")]; };
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+// 黒の代わりに使う濃い色（カラスの黒とかぶらないよう、紫寄りの紺）
+const DARK = "#5b4b8a", WHITE = "#fffdf8";
+
+// ---- 描画の道具 ----
+// 斜め上から見た座標 → 画面座標（x は右奥、y は左奥、z は上）。原点と大きさはカットごとに決める
+const isoAt = (ox, oy, s) => (x, y, z = 0) => [ox + (x - y) * 0.866 * s, oy + (x + y) * 0.5 * s - z * s];
+function poly(c, pts, fill) {
+  c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+  c.fillStyle = fill; c.fill();
+}
+// 直方体（見える3面: 上・左手前・右手前）
+function box(c, P, x, y, z, w, d, h, top, left, right) {
+  poly(c, [P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)], left);
+  poly(c, [P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], right);
+  poly(c, [P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], top);
+}
+// 折れ線をしま模様で描く（コーンのバー・車止めのパイプ）
+function stripes(c, pts, width, cols, seg) {
+  c.lineWidth = width; c.lineCap = "round"; c.lineJoin = "round";
+  c.strokeStyle = cols[1]; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
+  c.lineCap = "butt"; c.strokeStyle = cols[0];
+  let carry = 0, on = true;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0);
+    let d = 0;
+    while (d < L) {
+      const step = Math.min(seg - carry, L - d), a = d / L, b = (d + step) / L;
+      if (on) { c.beginPath(); c.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); c.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); c.stroke(); }
+      d += step; carry += step;
+      if (carry >= seg) { carry = 0; on = !on; }
+    }
+  }
+}
+// 三角コーン（台座つき）。戻り値はてっぺんの画面座標
+function cone(c, P, x, y, s) {
+  box(c, P, x - 0.45, y - 0.45, 0, 0.9, 0.9, 0.14, "#ff8aa6", "#e8557c", "#d9466e");
+  const [bx, by] = P(x, y, 0.14), [ax, ay] = P(x, y, 1.55), r = s * 0.42;
+  c.fillStyle = "#ff5f86"; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx - r, by); c.ellipse(bx, by, r, r * 0.5, 0, Math.PI, 0, true); c.closePath(); c.fill();
+  c.fillStyle = "#e04a72"; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx + r, by); c.ellipse(bx, by, r, r * 0.5, 0, 0, Math.PI / 2); c.lineTo(bx, by + r * 0.5); c.closePath(); c.fill();
+  for (const [t0, t1] of [[0.36, 0.48], [0.6, 0.7]]) {  // 白い帯
+    const k0 = 1 - t0, k1 = 1 - t1, y0 = by + (ay - by) * t0, y1 = by + (ay - by) * t1;
+    c.fillStyle = WHITE; c.beginPath(); c.moveTo(bx - r * k0, y0); c.lineTo(bx - r * k1, y1); c.lineTo(bx + r * k1, y1); c.lineTo(bx + r * k0, y0); c.closePath(); c.fill();
+  }
+  c.fillStyle = WHITE; c.beginPath(); c.arc(ax, ay + 4, s * 0.1, 0, 7); c.fill();
+  return [ax, ay + 4];
+}
+function pole(c, x, top, bottom, w) {  // 縦の柱（左を少し暗く）
+  c.fillStyle = "#e6e2f4"; c.fillRect(x - w / 2, top, w, bottom - top);
+  c.fillStyle = "#c9c3e3"; c.fillRect(x - w / 2, top, w * 0.4, bottom - top);
+}
+
+// ---- カット（背景色と、真ん中に置く小物1つ）----
+const SCENES = {
+  // 標識2本: 進行方向と進入禁止
+  signs: { bg: "#ffe89a", draw(c) {
+    pole(c, 820, 470, 900, 18); pole(c, 1150, 520, 860, 18);
+    c.fillStyle = WHITE; c.beginPath(); c.ellipse(820, 420, 112, 130, 0, 0, 7); c.fill();
+    c.fillStyle = "#3f6dff"; c.beginPath(); c.ellipse(820, 420, 98, 116, 0, 0, 7); c.fill();
+    c.strokeStyle = WHITE; c.lineWidth = 18; c.lineCap = "round"; c.lineJoin = "round"; c.beginPath();
+    c.moveTo(820, 500); c.lineTo(820, 350); c.moveTo(785, 385); c.lineTo(820, 345); c.lineTo(855, 385);
+    c.moveTo(820, 440); c.lineTo(770, 400); c.moveTo(820, 440); c.lineTo(870, 400); c.stroke();
+    c.fillStyle = WHITE; c.beginPath(); c.ellipse(1150, 470, 100, 116, 0, 0, 7); c.fill();
+    c.fillStyle = "#ff4f6d"; c.beginPath(); c.ellipse(1150, 470, 86, 102, 0, 0, 7); c.fill();
+    c.fillStyle = WHITE; c.fillRect(1090, 455, 120, 30);
+  } },
+  // コーン2つと、しま模様のバー
+  cones: { bg: "#a6f5d3", draw(c) {
+    const P = isoAt(960, 600, 120);
+    const a = cone(c, P, -1.7, 0.2, 120), b = cone(c, P, 1.0, 1.6, 120);
+    stripes(c, [a, b], 18, ["#ffd84d", WHITE], 30);
+  } },
+  // ポスト
+  post: { bg: "#bff4f6", draw(c) {
+    const P = isoAt(960, 640, 150);
+    const [bx, by] = P(0, 0, 0), [, ty] = P(0, 0, 1.2);
+    pole(c, bx, ty, by + 140, 34);
+    box(c, P, -0.6, -0.45, 1.2, 1.2, 0.9, 1.5, "#ff8a9c", "#ff4f6d", "#e23d5c");
+    poly(c, [P(-0.45, 0.45, 2.35), P(-0.05, 0.45, 2.35), P(-0.05, 0.45, 2.1), P(-0.45, 0.45, 2.1)], WHITE);  // 投函口
+    poly(c, [P(0.05, 0.45, 2.35), P(0.45, 0.45, 2.35), P(0.45, 0.45, 2.1), P(0.05, 0.45, 2.1)], WHITE);
+    const [mx, my] = P(0, 0.45, 1.65);
+    c.strokeStyle = WHITE; c.lineWidth = 8; c.lineCap = "round"; c.beginPath();
+    c.moveTo(mx - 26, my - 22); c.lineTo(mx + 26, my - 8); c.moveTo(mx - 26, my - 4); c.lineTo(mx + 26, my + 10); c.moveTo(mx, my - 8); c.lineTo(mx, my + 34); c.stroke();
+  } },
+  // 電柱と電線（電線がそのまま止まり木）
+  pole: { bg: "#fff6e6", draw(c) {
+    pole(c, 330, -20, 1100, 74);
+    c.fillStyle = "#ffd84a"; c.fillRect(293, 560, 74, 150);
+    c.fillStyle = "#c9a93a"; for (let x = 305; x < 360; x += 14) c.fillRect(x, 575, 6, 120);
+    c.fillStyle = "#d4cdea"; for (const y of [150, 420, 820]) c.fillRect(287, y, 86, 18);
+    c.strokeStyle = DARK; c.lineWidth = 4;
+    for (const [y0, y1, sag] of [[170, 300, 230], [230, 380, 250], [300, 470, 260]]) {
+      c.beginPath(); c.moveTo(368, y0); c.quadraticCurveTo(1150, y0 + sag, 1960, y1); c.stroke();
+    }
+  } },
+  // 点字ブロック1枚
+  tile: { bg: "#d8ccff", draw(c) {
+    const P = isoAt(960, 560, 130);
+    box(c, P, -2.2, -0.8, 0, 4.4, 1.6, 0.12, "#ffd84a", "#e8bb2c", "#d9ad22");
+    c.fillStyle = "#ffe788";
+    for (let x = -2.0; x < 2.2; x += 0.4) for (let y = -0.6; y < 0.8; y += 0.4) {
+      const [sx, sy] = P(x + 0.1, y + 0.1, 0.12); c.beginPath(); c.ellipse(sx, sy, 22, 12, 0, 0, 7); c.fill();
+    }
+  } },
+  // フェンスの1枚
+  fence: { bg: "#ffb3c8", draw(c) {
+    const P = isoAt(960, 760, 170), y = 0;
+    const quad = [P(-1.4, y, 0.15), P(1.4, y, 0.15), P(1.4, y, 2.9), P(-1.4, y, 2.9)];
+    c.save(); c.beginPath(); quad.forEach(([x, yy], i) => i ? c.lineTo(x, yy) : c.moveTo(x, yy)); c.closePath(); c.clip();
+    c.fillStyle = "rgba(255,255,255,0.25)"; c.fill();
+    c.strokeStyle = "#c24d7a"; c.lineWidth = 3;
+    for (let k = -3; k < 3; k += 0.18) {  // 菱形の網目
+      c.beginPath(); c.moveTo(...P(k, y, 0)); c.lineTo(...P(k + 3, y, 3)); c.stroke();
+      c.beginPath(); c.moveTo(...P(k, y, 3)); c.lineTo(...P(k + 3, y, 0)); c.stroke();
+    }
+    c.restore();
+    c.strokeStyle = "#45d1a8"; c.lineCap = "round"; c.lineWidth = 22;
+    c.beginPath(); c.moveTo(...P(-1.4, y, -0.3)); c.lineTo(...P(-1.4, y, 3.0)); c.moveTo(...P(1.4, y, -0.3)); c.lineTo(...P(1.4, y, 3.0));
+    c.moveTo(...P(-1.4, y, 2.9)); c.lineTo(...P(1.4, y, 2.9)); c.moveTo(...P(-1.4, y, 0.15)); c.lineTo(...P(1.4, y, 0.15)); c.stroke();
+  } },
+  // 車止め（赤白のパイプ）
+  gate: { bg: "#9fb3ff", draw(c) {
+    const P = isoAt(960, 700, 190);
+    stripes(c, [P(-1, 0, 0), P(-1, 0, 1.7), P(1, 0, 1.7), P(1, 0, 0)], 34, ["#ff4f6d", WHITE], 46);
+    stripes(c, [P(-1, 0, 0.7), P(1, 0, 0.7)], 26, ["#ff4f6d", WHITE], 40);
+  } },
+  // 板に並んだコーン
+  pyramid: { bg: "#ffd6bd", draw(c) {
+    const P = isoAt(960, 560, 95);
+    box(c, P, -2.6, -1.4, 0, 5.2, 2.8, 0.2, "#ff9ab4", "#e8557c", "#d9466e");
+    const S0 = isoAt(960, 560 - 0.2 * 95, 95);
+    for (const [x, y] of [[-1.8, -0.7], [-0.6, -0.7], [0.6, -0.7], [1.8, -0.7], [-1.8, 0.7], [-0.6, 0.7], [0.6, 0.7], [1.8, 0.7]]) cone(c, S0, x, y, 95);
+  } },
+  // 寄りのカット: 横断歩道の縞
+  cross: { bg: "#9fb3ff", insert: true, draw(c) {
+    c.fillStyle = WHITE;
+    for (let k = -2; k < 7; k++) { const x = k * 330; poly(c, [[x, 1080], [x + 170, 1080], [x + 1100, 0], [x + 930, 0]], WHITE); }
+  } },
+  // 寄りのカット: コーンの縞（波打つ赤白）
+  stripes: { bg: WHITE, insert: true, draw(c) {
+    c.fillStyle = "#ff6f91";
+    for (let k = 0; k < 6; k++) {
+      c.beginPath(); const y0 = k * 200 - 40;
+      for (let x = 0; x <= W; x += 20) c.lineTo(x, y0 + Math.sin(x / 260 + k) * 40);
+      for (let x = W; x >= 0; x -= 20) c.lineTo(x, y0 + 100 + Math.sin(x / 260 + k + 0.4) * 40);
+      c.closePath(); c.fill();
+    }
+  } },
+};
+const ORDER = ["signs", "cones", "cross", "post", "pole", "tile", "stripes", "fence", "gate", "pyramid"];
+
+// カットを描いて、色ずれ用の水色版・桃色版も作る
+const [obj, oc] = mk(), [tC, tcc] = mk(), [tM, tmc] = mk();
+let cur = null;
+function cut(name) {
+  cur = SCENES[name];
+  oc.clearRect(0, 0, W, H); cur.draw(oc);
+  for (const [tc, col] of [[tcc, "rgb(80,230,255)"], [tmc, "rgb(255,80,170)"]]) {
+    tc.globalCompositeOperation = "source-over"; tc.clearRect(0, 0, W, H); tc.drawImage(obj, 0, 0);
+    tc.globalCompositeOperation = "source-in"; tc.fillStyle = col; tc.fillRect(0, 0, W, H);
+  }
+}
+
+// 粒子ノイズ（数枚を作っておき、毎フレーム入れ替える）
+const grains = Array.from({ length: 4 }, () => {
+  const [o, c2] = mk(W / 2, H / 2), im = c2.createImageData(W / 2, H / 2);
+  for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 16; }
+  c2.putImageData(im, 0, 0); return o;
+});
+
+const FIXED = q.get("scene");
+let idx = 0, cutAt = 0, last = 0, jx = 0, jy = 0, tick = 0;
+cut(FIXED && SCENES[FIXED] ? FIXED : ORDER[0]);
+
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (t - last < 30) return;  // 約30fps
+  last = t;
+
+  // カットの切り替え（寄りのカットは短く）
+  if (!FIXED && t - cutAt > (cur.insert ? INSERT : HOLD)) {
+    idx = (idx + 1) % ORDER.length; cut(ORDER[idx]); cutAt = t;
+  }
+  const age = t - cutAt;
+  if (ON("boil") && ++tick % 4 === 0) { jx = Math.round(rnd(-1.5, 1.5)); jy = Math.round(rnd(-1.5, 1.5)); }  // 手描き風の震え
+
+  g.fillStyle = cur.bg; g.fillRect(0, 0, W, H);
+
+  // ゆっくり寄るカメラ（固定カットのときは止める）
+  const z = FIXED ? 1 : 1 + 0.035 * Math.min(1, age / HOLD);
+  g.save(); g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2 + jx, -H / 2 + jy);
+  if (ON("shift")) {  // 赤と水色の色ずれ。切り替わった直後は大きくずらす
+    const w = age < 160 ? 14 : 3 + Math.sin(t / 900) * 1.2;
+    g.globalAlpha = 0.45; g.drawImage(tC, -w, 0); g.drawImage(tM, w, 0); g.globalAlpha = 1;
+  }
+  g.drawImage(obj, 0, 0);
+  g.restore();
+
+  if (ON("grain")) g.drawImage(grains[Math.floor(Math.random() * grains.length)], 0, 0, W, H);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
