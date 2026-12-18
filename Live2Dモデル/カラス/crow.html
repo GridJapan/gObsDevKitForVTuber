@@ -6,7 +6,7 @@
 <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
 <script>
 // GitHub で配布しているカラスを読み込み、首を左右に振りながら、くちばしを開け閉めする
-const MODEL = "https://raw.githubusercontent.com/GridJapan/gObsDevKitForVTuber/main/%E9%85%8D%E5%B8%83/%E3%82%AB%E3%83%A9%E3%82%B9/Crow.model3.json";
+const MODEL = "https://raw.githubusercontent.com/GridJapan/gObsDevKitForVTuber/main/Live2D%E3%83%A2%E3%83%87%E3%83%AB/%E3%82%AB%E3%83%A9%E3%82%B9/Crow.model3.json";
 const app = new PIXI.Application({ width: 720, height: 720, backgroundColor: 0x888888 });
 document.body.appendChild(app.view);
 PIXI.live2d.Live2DModel.from(MODEL, { autoInteract: false }).then(crow => {
